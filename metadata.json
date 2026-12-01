@@ -1,0 +1,8 @@
+{
+  "name": "Lunyo Garage",
+  "description": "Precision automotive maintenance, diagnostics, bodywork, and customer service portal for Lunyo Garage in Lunyo, Entebbe, Uganda.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

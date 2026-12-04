@@ -4,17 +4,20 @@
  */
 
 import { useState } from 'react';
-import { About } from './components/About';
-import { Contact } from './components/Contact';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Footer } from './components/Footer';
-import { Gallery } from './components/Gallery';
-import { Hero } from './components/Hero';
 import { GalleryLightbox, MapModal, PrivacyModal } from './components/Modals';
 import { Navbar } from './components/Navbar';
-import { Services } from './components/Services';
+import { NavigationProvider, useNavigation } from './context/NavigationContext';
 import { GalleryItem } from './data/garageData';
+import { AboutPage } from './pages/AboutPage';
+import { ContactPage } from './pages/ContactPage';
+import { GalleryPage } from './pages/GalleryPage';
+import { HomePage } from './pages/HomePage';
+import { ServicesPage } from './pages/ServicesPage';
 
-export default function App() {
+function AppContent() {
+  const { currentRoute, navigate } = useNavigation();
   const [preselectedService, setPreselectedService] = useState('');
   const [inspectedItem, setInspectedItem] = useState<GalleryItem | null>(null);
   const [mapModalOpen, setMapModalOpen] = useState(false);
@@ -22,26 +25,53 @@ export default function App() {
 
   const handleSelectService = (serviceTitle: string) => {
     setPreselectedService(serviceTitle);
-    const contactEl = document.getElementById('contact');
-    if (contactEl) {
-      contactEl.scrollIntoView({ behavior: 'smooth' });
+    navigate('/contact');
+  };
+
+  const renderPage = () => {
+    switch (currentRoute) {
+      case '/about':
+        return <AboutPage onOpenMapModal={() => setMapModalOpen(true)} />;
+      case '/services':
+        return <ServicesPage onSelectService={handleSelectService} />;
+      case '/gallery':
+        return <GalleryPage onInspectItem={(item) => setInspectedItem(item)} />;
+      case '/contact':
+        return (
+          <ContactPage
+            preselectedService={preselectedService}
+            onOpenMapModal={() => setMapModalOpen(true)}
+            onOpenPrivacyModal={() => setPrivacyModalOpen(true)}
+          />
+        );
+      case '/':
+      default:
+        return (
+          <HomePage
+            onOpenMapModal={() => setMapModalOpen(true)}
+            onSelectService={handleSelectService}
+            onInspectGalleryItem={(item) => setInspectedItem(item)}
+          />
+        );
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#09090B] text-[#F5F3EE]">
+    <div className="flex min-h-screen flex-col bg-[#09090B] text-[#F5F3EE]">
       <Navbar />
 
-      <main>
-        <Hero onOpenMapModal={() => setMapModalOpen(true)} />
-        <About onOpenMapModal={() => setMapModalOpen(true)} />
-        <Services onSelectService={handleSelectService} />
-        <Gallery onInspectItem={(item) => setInspectedItem(item)} />
-        <Contact
-          preselectedService={preselectedService}
-          onOpenMapModal={() => setMapModalOpen(true)}
-          onOpenPrivacyModal={() => setPrivacyModalOpen(true)}
-        />
+      <main className="flex-1">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={currentRoute}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {renderPage()}
+          </motion.div>
+        </AnimatePresence>
       </main>
 
       <Footer
@@ -53,5 +83,15 @@ export default function App() {
       <MapModal open={mapModalOpen} onClose={() => setMapModalOpen(false)} />
       <PrivacyModal open={privacyModalOpen} onClose={() => setPrivacyModalOpen(false)} />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <MotionConfig reducedMotion="user">
+      <NavigationProvider>
+        <AppContent />
+      </NavigationProvider>
+    </MotionConfig>
   );
 }

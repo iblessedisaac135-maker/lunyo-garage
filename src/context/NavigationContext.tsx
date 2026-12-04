@@ -1,0 +1,109 @@
+import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+
+export type PageRoute = '/' | '/about' | '/services' | '/gallery' | '/contact';
+
+export const VALID_ROUTES: PageRoute[] = ['/', '/about', '/services', '/gallery', '/contact'];
+
+export const ROUTE_META: Record<PageRoute, { title: string; navLabel: string }> = {
+  '/': {
+    title: 'Lunyo Garage | Automotive Care in Lunyo, Entebbe',
+    navLabel: 'Home',
+  },
+  '/about': {
+    title: 'About Us | Lunyo Garage',
+    navLabel: 'About',
+  },
+  '/services': {
+    title: 'Our Services | Lunyo Garage',
+    navLabel: 'Services',
+  },
+  '/gallery': {
+    title: 'Gallery | Lunyo Garage',
+    navLabel: 'Gallery',
+  },
+  '/contact': {
+    title: 'Contact Us | Lunyo Garage',
+    navLabel: 'Contact',
+  },
+};
+
+function normalizePath(pathname: string): PageRoute {
+  const cleaned = pathname.replace(/\/+$/, '') || '/';
+  if (VALID_ROUTES.includes(cleaned as PageRoute)) {
+    return cleaned as PageRoute;
+  }
+  return '/';
+}
+
+interface NavigationContextValue {
+  currentRoute: PageRoute;
+  navigate: (to: PageRoute) => void;
+}
+
+const NavigationContext = createContext<NavigationContextValue | null>(null);
+
+export function NavigationProvider({ children }: { children: ReactNode }) {
+  const [currentRoute, setCurrentRoute] = useState<PageRoute>(() =>
+    normalizePath(window.location.pathname),
+  );
+
+  const navigate = useCallback((to: PageRoute) => {
+    const target = normalizePath(to);
+    if (window.location.pathname !== target) {
+      window.history.pushState({ route: target }, '', target);
+    }
+    setCurrentRoute(target);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setCurrentRoute(normalizePath(window.location.pathname));
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    document.title = ROUTE_META[currentRoute].title;
+  }, [currentRoute]);
+
+  return (
+    <NavigationContext.Provider value={{ currentRoute, navigate }}>
+      {children}
+    </NavigationContext.Provider>
+  );
+}
+
+export function useNavigation() {
+  const ctx = useContext(NavigationContext);
+  if (!ctx) {
+    throw new Error('useNavigation must be used within a NavigationProvider');
+  }
+  return ctx;
+}
+
+interface PageLinkProps extends React.AnchorHTMLAttributes<HTMLAnchorElement> {
+  to: PageRoute;
+  children: ReactNode;
+}
+
+export function PageLink({ to, onClick, children, ...rest }: PageLinkProps) {
+  const { navigate } = useNavigation();
+
+  const handleClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    onClick?.(e);
+    navigate(to);
+  };
+
+  return (
+    <a href={to} onClick={handleClick} {...rest}>
+      {children}
+    </a>
+  );
+}

@@ -81,8 +81,7 @@ export function MapModal({ open, onClose }: MapModalProps) {
 
   if (!open) return null;
 
-  const mapsQueryUrl =
-    'https://www.google.com/maps/search/?api=1&query=Lunyo+Entebbe+Uganda+near+Kambarage+Nyere+Barracks';
+  const mapsQueryUrl = GARAGE_INFO.googleMapsHref;
 
   return (
     <div
@@ -103,7 +102,7 @@ export function MapModal({ open, onClose }: MapModalProps) {
             </div>
             <div>
               <h3 id="map-modal-title" className="font-display text-xl font-semibold text-[#F5F3EE]">
-                Lunyo Garage Location
+                {GARAGE_INFO.businessName} Location
               </h3>
               <p className="text-xs text-[#A8A29E]">{GARAGE_INFO.shortLocation}</p>
             </div>
@@ -120,14 +119,20 @@ export function MapModal({ open, onClose }: MapModalProps) {
 
         <div className="mt-5 space-y-4">
           <div className="rounded-md border border-white/10 bg-[#09090B] p-5">
-            <p className="text-xs font-medium text-[#D4AF37]">Verified Address &amp; Landmark</p>
+            <p className="text-xs font-medium text-[#D4AF37]">Verified Location</p>
             <p className="mt-1.5 text-sm font-medium text-[#F5F3EE]">
               {GARAGE_INFO.verifiedLocation}
             </p>
             <p className="mt-3 text-xs leading-relaxed text-[#A8A29E]">
-              Exact GPS pin coordinates are awaiting confirmation from workshop management. Use
-              the landmark search below or call the workshop desk for turn-by-turn directions from
-              Entebbe Road.
+              Open Google Maps using the button below to view the area around Kambarage / Nyerere
+              Barracks in Entebbe, or call{' '}
+              <a
+                href={GARAGE_INFO.phoneHref}
+                className="font-mono text-[#D4AF37] underline underline-offset-2"
+              >
+                {GARAGE_INFO.phoneDisplay}
+              </a>{' '}
+              for directions.
             </p>
           </div>
 
@@ -138,7 +143,7 @@ export function MapModal({ open, onClose }: MapModalProps) {
               rel="noopener noreferrer"
               className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-[#09090B] hover:bg-[#E5C158]"
             >
-              <span>Search Area on Google Maps</span>
+              <span>Open in Google Maps</span>
               <ExternalLink className="h-4 w-4" aria-hidden="true" />
             </a>
             <button

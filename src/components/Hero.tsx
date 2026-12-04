@@ -1,4 +1,5 @@
 import { ArrowRight, MapPin, MessageCircle, Phone } from 'lucide-react';
+import { PageLink } from '../context/NavigationContext';
 import { GARAGE_INFO, HERO_IMAGE } from '../data/garageData';
 import { SafeImage } from './SafeImage';
 
@@ -8,7 +9,7 @@ interface HeroProps {
 
 export function Hero({ onOpenMapModal }: HeroProps) {
   return (
-    <section id="home" className="relative flex min-h-[90vh] flex-col justify-between overflow-hidden pt-16">
+    <section id="home" className="relative flex min-h-[86vh] flex-col justify-between overflow-hidden pt-16">
       {/* Background Media + Measured Scrim */}
       <div className="absolute inset-0 z-0">
         <SafeImage
@@ -59,20 +60,20 @@ export function Hero({ onOpenMapModal }: HeroProps) {
 
           {/* Primary Decision Block */}
           <div className="mt-9 flex flex-wrap items-center gap-4">
-            <a
-              href="#contact"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#09090B] whitespace-nowrap shrink-0 transition-colors duration-200 hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
+            <PageLink
+              to="/contact"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-7 py-3 text-sm font-semibold text-[#09090B] whitespace-nowrap shrink-0 transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
             >
-              <span>Request Service or Quote</span>
+              <span>Contact Us</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </a>
+            </PageLink>
 
-            <a
-              href="#services"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-[#D4AF37]/45 bg-[#09090B]/60 px-6 py-3 text-sm font-semibold text-[#F5F3EE] whitespace-nowrap shrink-0 transition-colors duration-200 hover:border-[#D4AF37] hover:text-[#D4AF37] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
+            <PageLink
+              to="/services"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-[#D4AF37]/45 bg-[#09090B]/60 px-6 py-3 text-sm font-semibold text-[#F5F3EE] whitespace-nowrap shrink-0 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#D4AF37] hover:text-[#D4AF37] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
             >
               Explore Our Services
-            </a>
+            </PageLink>
           </div>
 
           {/* Direct Customer Contact Strip */}
@@ -82,7 +83,7 @@ export function Hero({ onOpenMapModal }: HeroProps) {
               className="inline-flex min-h-[40px] items-center gap-2 text-[#D6D3CD] transition-colors hover:text-[#D4AF37]"
             >
               <Phone className="h-4 w-4 text-[#D4AF37]" aria-hidden="true" />
-              <span>Call Garage</span>
+              <span className="font-mono tabular-nums">{GARAGE_INFO.phoneDisplay}</span>
             </a>
             <a
               href={GARAGE_INFO.whatsappHref}
@@ -91,7 +92,7 @@ export function Hero({ onOpenMapModal }: HeroProps) {
               className="inline-flex min-h-[40px] items-center gap-2 text-[#D6D3CD] transition-colors hover:text-[#D4AF37]"
             >
               <MessageCircle className="h-4 w-4 text-[#D4AF37]" aria-hidden="true" />
-              <span>WhatsApp Inquiry</span>
+              <span>WhatsApp</span>
             </a>
             <button
               type="button"
@@ -99,7 +100,7 @@ export function Hero({ onOpenMapModal }: HeroProps) {
               className="inline-flex min-h-[40px] items-center gap-2 text-[#D6D3CD] transition-colors hover:text-[#D4AF37] cursor-pointer"
             >
               <MapPin className="h-4 w-4 text-[#D4AF37]" aria-hidden="true" />
-              <span>Directions Near Barracks</span>
+              <span>{GARAGE_INFO.landmark}</span>
             </button>
           </div>
         </div>

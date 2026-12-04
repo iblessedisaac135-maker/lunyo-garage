@@ -7,9 +7,15 @@ export interface ServiceItem {
   featured?: boolean;
 }
 
+export type GalleryCategory =
+  | 'Garage Exterior'
+  | 'Mechanics Working'
+  | 'Vehicles Being Repaired'
+  | 'Garage Interior';
+
 export interface GalleryItem {
   id: string;
-  category: 'Workshop' | 'Mechanical' | 'Exterior';
+  category: GalleryCategory;
   title: string;
   caption: string;
   image?: string;
@@ -31,19 +37,62 @@ export interface ServiceInquiry {
 
 export const GARAGE_INFO = {
   businessName: 'Lunyo Garage',
-  verifiedLocation: 'Lunyo, Entebbe, Uganda — near Kambarage Nyere Barracks',
-  shortLocation: 'Lunyo, Entebbe, Uganda',
-  landmark: 'Near Kambarage Nyere Barracks',
+  verifiedLocation: 'Near Kambarage / Nyerere Barracks, Entebbe, Uganda',
+  shortLocation: 'Entebbe, Uganda',
+  landmark: 'Near Kambarage / Nyerere Barracks',
   timezoneLabel: 'EAT (UTC+3)',
-  phoneDisplay: '+256 700 000 000',
-  phoneHref: 'tel:+256700000000',
-  whatsappHref: 'https://wa.me/256700000000',
-  emailDisplay: 'contact@lunyogarage.ug',
-  emailHref: 'mailto:contact@lunyogarage.ug',
+  phoneDisplay: '+256760112076',
+  phoneHref: 'tel:+256760112076',
+  whatsappDisplay: '+256700587252',
+  whatsappHref: 'https://wa.me/256700587252',
+  emailDisplay: 'iblessedisaac135@gmail.com',
+  emailHref: 'mailto:iblessedisaac135@gmail.com',
+  googleMapsHref:
+    'https://www.google.com/maps/search/?api=1&query=Lunyo+Garage+Near+Kambarage+Nyerere+Barracks+Entebbe+Uganda',
   openingHours: 'Mon – Sat, 8:00 AM – 6:00 PM EAT (UTC+3)',
   confirmationNote: 'To be confirmed by management',
 } as const;
 
+export interface SocialLinkItem {
+  id: string;
+  label: string;
+  handle: string;
+  href: string;
+  isExternal: boolean;
+}
+
+export const SOCIAL_LINKS: SocialLinkItem[] = [
+  {
+    id: 'whatsapp',
+    label: 'WhatsApp',
+    handle: '+256700587252',
+    href: GARAGE_INFO.whatsappHref,
+    isExternal: true,
+  },
+  {
+    id: 'facebook',
+    label: 'Facebook',
+    handle: '@lunyogarage (To be confirmed)',
+    href: 'https://facebook.com',
+    isExternal: true,
+  },
+  {
+    id: 'instagram',
+    label: 'Instagram',
+    handle: '@lunyogarage (To be confirmed)',
+    href: 'https://instagram.com',
+    isExternal: true,
+  },
+  {
+    id: 'x',
+    label: 'X (Twitter)',
+    handle: '@lunyogarage (To be confirmed)',
+    href: 'https://x.com',
+    isExternal: true,
+  },
+];
+
+// Replace these image paths with your authentic garage photographs when ready
 export const HERO_IMAGE = '/src/assets/images/hero_lunyo_garage_1796115863519.jpg';
 export const ABOUT_IMAGE = '/src/assets/images/about_workshop_precision_1796115864860.jpg';
 
@@ -124,48 +173,54 @@ export const SERVICES_LIST: ServiceItem[] = [
   },
 ];
 
+// Gallery slots prepared for authentic photographs across all four workshop categories
 export const GALLERY_ITEMS: GalleryItem[] = [
   {
-    id: 'gal-workshop-bay',
-    category: 'Workshop',
-    title: 'Main Service Bay Architecture',
-    caption: 'Organized work bays prepared for diagnostics, lifts, and clean inspection workflows.',
+    id: 'gal-exterior-main',
+    category: 'Garage Exterior',
+    title: 'Garage Exterior & Customer Approach',
+    caption:
+      'Exterior view and service bay entrance near Kambarage / Nyerere Barracks in Entebbe (ready for authentic exterior photo).',
     image: HERO_IMAGE,
   },
   {
-    id: 'gal-engine-inspection',
-    category: 'Mechanical',
-    title: 'Direct Technician Engine Inspection',
-    caption: 'Hands-on mechanical assessment and organized hand tools at the service bench.',
+    id: 'gal-mechanics-working',
+    category: 'Mechanics Working',
+    title: 'Mechanics Working at the Service Bench',
+    caption:
+      'Technicians carrying out hands-on inspection and engine bay diagnostics (ready for authentic mechanics photo).',
     image: ABOUT_IMAGE,
   },
   {
-    id: 'gal-obd-diagnostics',
-    category: 'Mechanical',
-    title: 'Electronic Fault Scanning',
-    caption: 'Diagnostic scanning and engine bay sensor verification during troubleshooting.',
+    id: 'gal-vehicle-diagnostics',
+    category: 'Vehicles Being Repaired',
+    title: 'Vehicle Engine & Fault Diagnostics',
+    caption:
+      'Active vehicle troubleshooting with diagnostic scanning tools (ready for authentic repair photo).',
     image: '/src/assets/images/gallery_diagnostics_1796115864763.jpg',
   },
   {
-    id: 'gal-brake-suspension',
-    category: 'Mechanical',
-    title: 'Brake & Suspension Assembly Check',
-    caption: 'Underbody lift inspection covering rotors, calipers, shocks, and hub components.',
+    id: 'gal-vehicle-brakes-repair',
+    category: 'Vehicles Being Repaired',
+    title: 'Brake & Suspension Servicing on Lift',
+    caption:
+      'Underbody brake, rotor, and suspension inspection during active repair (ready for authentic vehicle repair photo).',
     image: '/src/assets/images/gallery_brakes_wheel_1796115865055.jpg',
   },
   {
-    id: 'gal-exterior-finish',
-    category: 'Exterior',
-    title: 'Completed Vehicle Presentation',
-    caption: 'Clean finished vehicles staged inside the bay prior to customer handover.',
+    id: 'gal-garage-interior',
+    category: 'Garage Interior',
+    title: 'Garage Interior & Service Bays',
+    caption:
+      'Interior workshop layout, service bays, and completed vehicle staging area (ready for authentic interior photo).',
     image: '/src/assets/images/gallery_exterior_finish_1796115865623.jpg',
   },
   {
     id: 'gal-walkin-note',
-    category: 'Workshop',
+    category: 'Garage Exterior',
     title: 'Visit Lunyo Garage in Person',
     caption:
-      'Official workshop photographs from Lunyo, Entebbe are updated by management. Drive in near Kambarage Nyere Barracks for an in-person inspection.',
+      'Find us near Kambarage / Nyerere Barracks, Entebbe, Uganda. Authentic garage photographs are updated directly by Lunyo Garage management.',
     isTypographicSlot: true,
   },
 ];

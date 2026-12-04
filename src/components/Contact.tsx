@@ -3,6 +3,7 @@ import {
   Check,
   Clock,
   Copy,
+  ExternalLink,
   Mail,
   MapPin,
   MessageCircle,
@@ -10,7 +11,7 @@ import {
   Send,
   ShieldCheck,
 } from 'lucide-react';
-import { GARAGE_INFO, SERVICES_LIST, ServiceInquiry } from '../data/garageData';
+import { GARAGE_INFO, SERVICES_LIST, SOCIAL_LINKS, ServiceInquiry } from '../data/garageData';
 
 interface ContactProps {
   preselectedService: string;
@@ -177,8 +178,8 @@ export function Contact({
                 Direct Contact Channels
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-[#A8A29E]">
-                Direct phone, WhatsApp, email, and exact operating hours marked below are pending
-                final confirmation from Lunyo Garage management.
+                Reach {GARAGE_INFO.businessName} directly by telephone, WhatsApp, or email, or
+                open directions to our workshop in Entebbe.
               </p>
 
               <div className="mt-8 space-y-6 border-t border-white/10 pt-6">
@@ -187,17 +188,28 @@ export function Contact({
                     <MapPin className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <div>
-                    <p className="text-xs font-medium text-[#D4AF37]">Verified Location</p>
+                    <p className="text-xs font-medium text-[#D4AF37]">Location</p>
                     <p className="mt-1 text-sm font-medium text-[#F5F3EE]">
                       {GARAGE_INFO.verifiedLocation}
                     </p>
-                    <button
-                      type="button"
-                      onClick={onOpenMapModal}
-                      className="mt-1.5 text-xs font-semibold text-[#D4AF37] underline underline-offset-4 hover:text-[#E5C158] cursor-pointer"
-                    >
-                      Open Directions &amp; Map Placeholder
-                    </button>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <a
+                        href={GARAGE_INFO.googleMapsHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#D4AF37] underline underline-offset-4 hover:text-[#E5C158]"
+                      >
+                        <span>Open Google Maps</span>
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={onOpenMapModal}
+                        className="text-xs font-medium text-[#A8A29E] underline underline-offset-4 hover:text-[#D4AF37] cursor-pointer"
+                      >
+                        Directions Summary
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -206,9 +218,7 @@ export function Contact({
                     <Phone className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <div>
-                    <p className="text-xs font-medium text-[#D4AF37]">
-                      Phone &amp; WhatsApp · {GARAGE_INFO.confirmationNote}
-                    </p>
+                    <p className="text-xs font-medium text-[#D4AF37]">Telephone</p>
                     <a
                       href={GARAGE_INFO.phoneHref}
                       className="mt-1 block font-mono text-sm tabular-nums text-[#F5F3EE] hover:text-[#D4AF37]"
@@ -220,15 +230,30 @@ export function Contact({
 
                 <div className="flex items-start gap-4">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#D4AF37]/30 bg-[#D4AF37]/10 text-[#D4AF37]">
-                    <Mail className="h-5 w-5" aria-hidden="true" />
+                    <MessageCircle className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <div>
-                    <p className="text-xs font-medium text-[#D4AF37]">
-                      Email · {GARAGE_INFO.confirmationNote}
-                    </p>
+                    <p className="text-xs font-medium text-[#D4AF37]">WhatsApp</p>
+                    <a
+                      href={GARAGE_INFO.whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1 block font-mono text-sm tabular-nums text-[#F5F3EE] hover:text-[#D4AF37]"
+                    >
+                      {GARAGE_INFO.whatsappDisplay}
+                    </a>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-4">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#D4AF37]/30 bg-[#D4AF37]/10 text-[#D4AF37]">
+                    <Mail className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-[#D4AF37]">Email</p>
                     <a
                       href={GARAGE_INFO.emailHref}
-                      className="mt-1 block text-sm text-[#F5F3EE] hover:text-[#D4AF37]"
+                      className="mt-1 block break-all text-sm text-[#F5F3EE] hover:text-[#D4AF37]"
                     >
                       {GARAGE_INFO.emailDisplay}
                     </a>
@@ -258,7 +283,7 @@ export function Contact({
                 className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-[#09090B] whitespace-nowrap transition-colors hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
               >
                 <Phone className="h-4 w-4" aria-hidden="true" />
-                <span>Call Garage</span>
+                <span>Call Telephone</span>
               </a>
               <a
                 href={GARAGE_INFO.whatsappHref}
@@ -267,15 +292,48 @@ export function Contact({
                 className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-[#D4AF37]/50 bg-transparent px-4 py-2.5 text-sm font-semibold text-[#D4AF37] whitespace-nowrap transition-colors hover:bg-[#D4AF37] hover:text-[#09090B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
               >
                 <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                <span>WhatsApp Us</span>
+                <span>WhatsApp Chat</span>
               </a>
               <a
                 href={GARAGE_INFO.emailHref}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-white/15 px-4 py-2.5 text-sm font-medium text-[#F5F3EE] whitespace-nowrap transition-colors hover:border-[#D4AF37]/60 hover:text-[#D4AF37] sm:col-span-2"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-white/15 px-4 py-2.5 text-sm font-medium text-[#F5F3EE] whitespace-nowrap transition-colors hover:border-[#D4AF37]/60 hover:text-[#D4AF37]"
               >
                 <Mail className="h-4 w-4 text-[#D4AF37]" aria-hidden="true" />
-                <span>Send Email Inquiry</span>
+                <span>Send Email</span>
               </a>
+              <a
+                href={GARAGE_INFO.googleMapsHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-white/15 px-4 py-2.5 text-sm font-medium text-[#F5F3EE] whitespace-nowrap transition-colors hover:border-[#D4AF37]/60 hover:text-[#D4AF37]"
+              >
+                <MapPin className="h-4 w-4 text-[#D4AF37]" aria-hidden="true" />
+                <span>Google Maps</span>
+              </a>
+            </div>
+
+            {/* Social Media Channels */}
+            <div className="mt-7 border-t border-white/10 pt-6">
+              <p className="text-xs font-medium text-[#D4AF37]">
+                Social Media Channels · {GARAGE_INFO.confirmationNote}
+              </p>
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {SOCIAL_LINKS.map((social) => (
+                  <a
+                    key={social.id}
+                    href={social.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex min-h-[40px] items-center justify-between rounded-md border border-white/10 bg-[#09090B] px-3.5 py-2 text-xs text-[#D6D3CD] transition-colors hover:border-[#D4AF37]/50 hover:text-[#F5F3EE]"
+                  >
+                    <span className="font-medium">{social.label}</span>
+                    <span className="inline-flex items-center gap-1 text-[#A8A29E]">
+                      <span className="truncate max-w-[115px]">{social.handle}</span>
+                      <ExternalLink className="h-3 w-3 shrink-0 text-[#D4AF37]" aria-hidden="true" />
+                    </span>
+                  </a>
+                ))}
+              </div>
             </div>
           </div>
 

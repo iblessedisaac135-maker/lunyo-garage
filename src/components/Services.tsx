@@ -33,7 +33,7 @@ export function Services({ onSelectService }: ServicesProps) {
           {SERVICES_LIST.map((service) => (
             <article
               key={service.id}
-              className={`flex flex-col justify-between rounded-lg border p-7 transition-colors duration-200 ${
+              className={`flex flex-col justify-between rounded-lg border p-7 transition-all duration-200 hover:-translate-y-0.5 ${
                 service.featured
                   ? 'border-[#D4AF37]/30 bg-[#141418] md:col-span-2 lg:col-span-2'
                   : 'border-white/10 bg-[#111115]'

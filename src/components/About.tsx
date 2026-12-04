@@ -1,4 +1,5 @@
 import { ArrowRight, MapPin } from 'lucide-react';
+import { PageLink } from '../context/NavigationContext';
 import { ABOUT_IMAGE, GARAGE_INFO } from '../data/garageData';
 import { SafeImage } from './SafeImage';
 
@@ -17,7 +18,7 @@ const COMMITMENTS = [
   },
   {
     title: 'Accessible Location',
-    detail: 'Conveniently situated in Lunyo, Entebbe, near Kambarage Nyere Barracks.',
+    detail: 'Conveniently situated near Kambarage / Nyerere Barracks, Entebbe, Uganda.',
   },
   {
     title: 'Direct Communication',
@@ -85,13 +86,13 @@ export function About({ onOpenMapModal }: AboutProps) {
             </div>
 
             <div className="mt-9 flex flex-wrap items-center gap-4">
-              <a
-                href="#contact"
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-5 py-2.5 text-sm font-semibold text-[#09090B] whitespace-nowrap shrink-0 transition-colors hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
+              <PageLink
+                to="/contact"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-5 py-2.5 text-sm font-semibold text-[#09090B] whitespace-nowrap shrink-0 transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
               >
                 <span>Speak With Our Team</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </a>
+              </PageLink>
               <button
                 type="button"
                 onClick={onOpenMapModal}

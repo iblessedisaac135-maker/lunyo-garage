@@ -1,23 +1,23 @@
 import { useState } from 'react';
 import { ArrowRight, Expand } from 'lucide-react';
-import { GALLERY_ITEMS, GalleryItem } from '../data/garageData';
+import { PageLink } from '../context/NavigationContext';
+import { GALLERY_ITEMS, GalleryCategory, GalleryItem } from '../data/garageData';
 import { SafeImage } from './SafeImage';
 
 interface GalleryProps {
   onInspectItem: (item: GalleryItem) => void;
 }
 
-const CATEGORIES: Array<'All' | 'Workshop' | 'Mechanical' | 'Exterior'> = [
+const CATEGORIES: Array<'All' | GalleryCategory> = [
   'All',
-  'Workshop',
-  'Mechanical',
-  'Exterior',
+  'Garage Exterior',
+  'Mechanics Working',
+  'Vehicles Being Repaired',
+  'Garage Interior',
 ];
 
 export function Gallery({ onInspectItem }: GalleryProps) {
-  const [activeCategory, setActiveCategory] = useState<'All' | 'Workshop' | 'Mechanical' | 'Exterior'>(
-    'All',
-  );
+  const [activeCategory, setActiveCategory] = useState<'All' | GalleryCategory>('All');
 
   const visibleItems =
     activeCategory === 'All'
@@ -40,8 +40,8 @@ export function Gallery({ onInspectItem }: GalleryProps) {
               Inside the Workshop &amp; Service Bays
             </h2>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#A8A29E]">
-              Representative automotive inspection, diagnostic, and finishing work. Official site
-              photographs from Lunyo, Entebbe are managed and updated by workshop leadership.
+              Organized across four workshop sections—garage exterior, mechanics working, vehicles
+              being repaired, and garage interior—ready for authentic photos from Entebbe.
             </p>
           </div>
 
@@ -88,13 +88,13 @@ export function Gallery({ onInspectItem }: GalleryProps) {
                     <p className="mt-3 text-sm leading-relaxed text-[#D6D3CD]">{item.caption}</p>
                   </div>
 
-                  <a
-                    href="#contact"
+                  <PageLink
+                    to="/contact"
                     className="inline-flex min-h-[40px] items-center gap-2 text-sm font-semibold text-[#D4AF37] transition-colors hover:text-[#E5C158]"
                   >
                     <span>Book an Inspection</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </a>
+                  </PageLink>
                 </div>
               );
             }
@@ -104,7 +104,7 @@ export function Gallery({ onInspectItem }: GalleryProps) {
                 key={item.id}
                 type="button"
                 onClick={() => onInspectItem(item)}
-                className="group relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-white/10 bg-[#09090B] text-left transition-colors duration-200 hover:border-[#D4AF37]/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer"
+                className="group relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-white/10 bg-[#09090B] text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-[#D4AF37]/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer"
               >
                 <SafeImage
                   src={item.image}

@@ -14,6 +14,7 @@ import { AboutPage } from './pages/AboutPage';
 import { ContactPage } from './pages/ContactPage';
 import { GalleryPage } from './pages/GalleryPage';
 import { HomePage } from './pages/HomePage';
+import { RegisterPage } from './pages/RegisterPage';
 import { ServicesPage } from './pages/ServicesPage';
 
 function AppContent() {
@@ -44,6 +45,8 @@ function AppContent() {
             onOpenPrivacyModal={() => setPrivacyModalOpen(true)}
           />
         );
+      case '/register':
+        return <RegisterPage />;
       case '/':
       default:
         return (

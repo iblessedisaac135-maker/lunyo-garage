@@ -77,10 +77,11 @@ export function Navbar() {
         {/* Zone 3: 1 primary action */}
         <div className="flex items-center gap-3 shrink-0">
           <PageLink
-            to="/contact"
+            to="/register"
+            aria-current={currentRoute === '/register' ? 'page' : undefined}
             className="hidden rounded-md bg-[#D4AF37] px-4 py-2 text-xs font-semibold tracking-wide text-[#09090B] whitespace-nowrap shrink-0 transition-colors duration-200 hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] sm:inline-flex"
           >
-            Contact Us
+            Customer Sign-Up
           </PageLink>
 
           <button
@@ -123,11 +124,11 @@ export function Navbar() {
               );
             })}
             <PageLink
-              to="/contact"
+              to="/register"
               onClick={handleLinkClick}
               className="mt-2 flex min-h-[44px] items-center justify-center rounded-md bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-[#09090B] transition-colors hover:bg-[#E5C158]"
             >
-              Contact &amp; Book Service
+              Customer Sign-Up
             </PageLink>
           </nav>
         </div>

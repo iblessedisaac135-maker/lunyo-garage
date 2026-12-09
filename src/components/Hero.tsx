@@ -90,6 +90,14 @@ export function Hero({ onOpenMapModal }: HeroProps) {
               <span>Explore Services</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </PageLink>
+
+            <PageLink
+              to="/register"
+              className="inline-flex min-h-[46px] items-center justify-center gap-1.5 px-2 py-3 text-sm font-semibold text-[#D4AF37] whitespace-nowrap shrink-0 transition-colors hover:text-[#E5C158]"
+            >
+              <span>Customer Sign-Up</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </PageLink>
           </div>
 
           {/* Direct Customer Contact Strip */}

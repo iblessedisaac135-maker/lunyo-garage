@@ -1,8 +1,8 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 
-export type PageRoute = '/' | '/about' | '/services' | '/gallery' | '/contact';
+export type PageRoute = '/' | '/about' | '/services' | '/gallery' | '/contact' | '/register';
 
-export const VALID_ROUTES: PageRoute[] = ['/', '/about', '/services', '/gallery', '/contact'];
+export const VALID_ROUTES: PageRoute[] = ['/', '/about', '/services', '/gallery', '/contact', '/register'];
 
 export const ROUTE_META: Record<PageRoute, { title: string; navLabel: string }> = {
   '/': {
@@ -24,6 +24,10 @@ export const ROUTE_META: Record<PageRoute, { title: string; navLabel: string }> 
   '/contact': {
     title: 'Contact Us | Entebbe Central Garage',
     navLabel: 'Contact',
+  },
+  '/register': {
+    title: 'Customer Sign-Up | Lunyo Garage',
+    navLabel: 'Customer Sign-Up',
   },
 };
 

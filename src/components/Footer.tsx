@@ -13,6 +13,7 @@ const FOOTER_LINKS: Array<{ label: string; to: PageRoute }> = [
   { label: 'Our Services', to: '/services' },
   { label: 'Gallery', to: '/gallery' },
   { label: 'Contact Us', to: '/contact' },
+  { label: 'Customer Sign-Up', to: '/register' },
 ];
 
 export function Footer({ onOpenMapModal, onOpenPrivacyModal }: FooterProps) {

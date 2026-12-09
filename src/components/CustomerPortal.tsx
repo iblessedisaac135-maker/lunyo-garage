@@ -13,7 +13,10 @@ import {
   UserCheck,
   Wrench,
 } from 'lucide-react';
-import { CustomerProfilePanel } from './CustomerProfilePanel';
+import {
+  CustomerProfilePanel,
+  type PendingEmailChangeInfo,
+} from './CustomerProfilePanel';
 import type { CustomerAccount } from './CustomerSignUpForm';
 
 interface VehicleRecord {
@@ -82,7 +85,9 @@ interface AuditLogRecord {
 interface CustomerPortalProps {
   token: string;
   initialCustomer: CustomerAccount;
-  onSignedOut: () => void;
+  onSignedOut: () => void | Promise<void>;
+  onSessionExpired?: () => void;
+  onProfileSynced?: (customer: CustomerAccount) => void;
 }
 
 type DashboardTab = 'profile' | 'vehicles' | 'requests' | 'repairs' | 'security';
@@ -91,6 +96,8 @@ export function CustomerPortal({
   token,
   initialCustomer,
   onSignedOut,
+  onSessionExpired,
+  onProfileSynced,
 }: CustomerPortalProps) {
   const [activeTab, setActiveTab] = useState<DashboardTab>('profile');
   const [customer, setCustomer] = useState<CustomerAccount>(initialCustomer);
@@ -100,6 +107,12 @@ export function CustomerPortal({
   const [repairJobs, setRepairJobs] = useState<RepairJobRecord[]>([]);
   const [serviceHistory, setServiceHistory] = useState<ServiceHistoryRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
+  const [emailVerificationConfigured, setEmailVerificationConfigured] = useState(false);
+  const [pendingEmailChange, setPendingEmailChange] = useState<PendingEmailChangeInfo | null>(
+    null,
+  );
+  const [hasUnsavedProfileChanges, setHasUnsavedProfileChanges] = useState(false);
+  const [pendingTabSwitch, setPendingTabSwitch] = useState<DashboardTab | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -145,7 +158,11 @@ export function CustomerPortal({
       const data = await response.json();
       if (!response.ok) {
         if (response.status === 401) {
-          onSignedOut();
+          if (onSessionExpired) {
+            onSessionExpired();
+          } else {
+            await onSignedOut();
+          }
           return;
         }
         setLoadError(data?.error || 'Could not load your account records.');
@@ -153,6 +170,9 @@ export function CustomerPortal({
       }
 
       setCustomer(data.customer);
+      onProfileSynced?.(data.customer);
+      setEmailVerificationConfigured(Boolean(data.emailVerificationConfigured));
+      setPendingEmailChange(data.pendingEmailChange ?? null);
       setVehicles(Array.isArray(data.vehicles) ? data.vehicles : []);
       setServiceRequests(Array.isArray(data.serviceRequests) ? data.serviceRequests : []);
       setAppointmentRequests(
@@ -166,7 +186,7 @@ export function CustomerPortal({
     } finally {
       setLoading(false);
     }
-  }, [initialCustomer.id, onSignedOut, token]);
+  }, [initialCustomer.id, onProfileSynced, onSessionExpired, onSignedOut, token]);
 
   useEffect(() => {
     loadPortal();
@@ -175,10 +195,22 @@ export function CustomerPortal({
   const handleProfileSaved = useCallback(
     async (updatedCustomer: CustomerAccount) => {
       setCustomer(updatedCustomer);
+      onProfileSynced?.(updatedCustomer);
+      setHasUnsavedProfileChanges(false);
       await loadPortal();
     },
-    [loadPortal],
+    [loadPortal, onProfileSynced],
   );
+
+  const handleTabSelect = (nextTab: DashboardTab) => {
+    if (nextTab === activeTab) return;
+    if (activeTab === 'profile' && hasUnsavedProfileChanges) {
+      setPendingTabSwitch(nextTab);
+      return;
+    }
+    setPendingTabSwitch(null);
+    setActiveTab(nextTab);
+  };
 
   const handleAddVehicle = async (e: FormEvent) => {
     e.preventDefault();
@@ -384,17 +416,7 @@ export function CustomerPortal({
   };
 
   const handleSignOut = async () => {
-    try {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-    } catch {
-      // Clear local session regardless
-    }
-    onSignedOut();
+    await onSignedOut();
   };
 
   return (
@@ -438,7 +460,7 @@ export function CustomerPortal({
           type="button"
           role="tab"
           aria-selected={activeTab === 'profile'}
-          onClick={() => setActiveTab('profile')}
+          onClick={() => handleTabSelect('profile')}
           className={`inline-flex min-h-[42px] items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:text-sm cursor-pointer ${
             activeTab === 'profile'
               ? 'bg-[#D4AF37] text-[#09090B]'
@@ -453,7 +475,7 @@ export function CustomerPortal({
           type="button"
           role="tab"
           aria-selected={activeTab === 'vehicles'}
-          onClick={() => setActiveTab('vehicles')}
+          onClick={() => handleTabSelect('vehicles')}
           className={`inline-flex min-h-[42px] items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:text-sm cursor-pointer ${
             activeTab === 'vehicles'
               ? 'bg-[#D4AF37] text-[#09090B]'
@@ -468,7 +490,7 @@ export function CustomerPortal({
           type="button"
           role="tab"
           aria-selected={activeTab === 'requests'}
-          onClick={() => setActiveTab('requests')}
+          onClick={() => handleTabSelect('requests')}
           className={`inline-flex min-h-[42px] items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:text-sm cursor-pointer ${
             activeTab === 'requests'
               ? 'bg-[#D4AF37] text-[#09090B]'
@@ -485,7 +507,7 @@ export function CustomerPortal({
           type="button"
           role="tab"
           aria-selected={activeTab === 'repairs'}
-          onClick={() => setActiveTab('repairs')}
+          onClick={() => handleTabSelect('repairs')}
           className={`inline-flex min-h-[42px] items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:text-sm cursor-pointer ${
             activeTab === 'repairs'
               ? 'bg-[#D4AF37] text-[#09090B]'
@@ -500,7 +522,7 @@ export function CustomerPortal({
           type="button"
           role="tab"
           aria-selected={activeTab === 'security'}
-          onClick={() => setActiveTab('security')}
+          onClick={() => handleTabSelect('security')}
           className={`inline-flex min-h-[42px] items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:text-sm cursor-pointer ${
             activeTab === 'security'
               ? 'bg-[#D4AF37] text-[#09090B]'
@@ -511,6 +533,44 @@ export function CustomerPortal({
           <span>Privacy &amp; Activity</span>
         </button>
       </div>
+
+      {pendingTabSwitch && (
+        <div
+          role="alertdialog"
+          aria-labelledby="tab-discard-title"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[#D4AF37]/45 bg-[#121216] p-4 sm:p-5"
+        >
+          <div>
+            <p id="tab-discard-title" className="text-sm font-semibold text-[#F5F3EE]">
+              Unsaved changes in My Profile
+            </p>
+            <p className="mt-0.5 text-xs text-[#A8A29E]">
+              Switching tabs will discard your unsaved edits without changing your saved profile.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              onClick={() => setPendingTabSwitch(null)}
+              className="min-h-[38px] rounded-md border border-white/20 px-4 py-1.5 text-xs font-semibold text-[#F5F3EE] transition-colors hover:border-[#D4AF37]/60 hover:text-[#D4AF37] cursor-pointer"
+            >
+              Keep Editing
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const target = pendingTabSwitch;
+                setPendingTabSwitch(null);
+                setHasUnsavedProfileChanges(false);
+                setActiveTab(target);
+              }}
+              className="min-h-[38px] rounded-md bg-[#D4AF37] px-4 py-1.5 text-xs font-semibold text-[#09090B] transition-colors hover:bg-[#E5C158] cursor-pointer"
+            >
+              Discard &amp; Switch Tab
+            </button>
+          </div>
+        </div>
+      )}
 
       {loadError && (
         <div
@@ -526,7 +586,11 @@ export function CustomerPortal({
         <CustomerProfilePanel
           token={token}
           customer={customer}
+          emailVerificationConfigured={emailVerificationConfigured}
+          pendingEmailChange={pendingEmailChange}
           onProfileSaved={handleProfileSaved}
+          onEmailChangeUpdated={loadPortal}
+          onUnsavedStateChange={setHasUnsavedProfileChanges}
         />
       )}
 

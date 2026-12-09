@@ -112,6 +112,40 @@ CREATE TABLE IF NOT EXISTS sessions (
   FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS email_change_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  customer_id INTEGER NOT NULL,
+  current_email TEXT NOT NULL,
+  pending_email TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at_ms INTEGER NOT NULL,
+  verified_at_eat_iso TEXT DEFAULT NULL,
+  created_at_eat_iso TEXT NOT NULL,
+  created_at_eat_display TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  customer_id INTEGER,
+  channel TEXT NOT NULL CHECK (channel IN ('email', 'phone')),
+  identifier_masked TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'used', 'revoked')),
+  expires_at_ms INTEGER NOT NULL,
+  expires_at_eat_display TEXT NOT NULL,
+  used_at_eat_iso TEXT DEFAULT NULL,
+  used_at_eat_display TEXT DEFAULT NULL,
+  requested_ip TEXT,
+  created_at_eat_iso TEXT NOT NULL,
+  created_at_eat_display TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   actor_user_id INTEGER,
@@ -133,4 +167,8 @@ CREATE INDEX IF NOT EXISTS idx_appointment_requests_customer_id ON appointment_r
 CREATE INDEX IF NOT EXISTS idx_repair_jobs_customer_id ON repair_jobs(customer_id);
 CREATE INDEX IF NOT EXISTS idx_service_history_customer_id ON service_history(customer_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_token_hash ON sessions(token_hash);
+CREATE INDEX IF NOT EXISTS idx_email_change_user_id ON email_change_requests(user_id);
+CREATE INDEX IF NOT EXISTS idx_email_change_token_hash ON email_change_requests(token_hash);
+CREATE INDEX IF NOT EXISTS idx_password_reset_token_hash ON password_reset_tokens(token_hash);
+CREATE INDEX IF NOT EXISTS idx_password_reset_user_id ON password_reset_tokens(user_id);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_target_customer ON audit_logs(target_customer_id);

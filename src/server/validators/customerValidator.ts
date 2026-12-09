@@ -9,6 +9,8 @@ import {
 const FORBIDDEN_PRIVILEGE_KEYS = new Set([
   'role',
   'status',
+  'permissions',
+  'privileges',
   'id',
   'user_id',
   'userId',
@@ -18,6 +20,18 @@ const FORBIDDEN_PRIVILEGE_KEYS = new Set([
   'accountCode',
   'is_admin',
   'isAdmin',
+  'is_staff',
+  'isStaff',
+  'is_superuser',
+  'isSuperuser',
+  'password_hash',
+  'passwordHash',
+  'email_verified',
+  'emailVerified',
+  'created_at_eat_iso',
+  'created_at_eat_display',
+  'updated_at_eat_iso',
+  'updated_at_eat_display',
 ]);
 
 export interface SanitizedRegistrationPayload {
@@ -143,6 +157,8 @@ export function validateLoginRequest(rawBody: unknown): ValidationOutcome<Saniti
   }
 
   const fieldErrors: Record<string, string> = {};
+  const hasExplicitEmailField = rawBody.email !== undefined;
+  const emailRaw = typeof rawBody.email === 'string' ? rawBody.email.trim() : '';
   const identifierRaw =
     typeof rawBody.identifier === 'string' ? rawBody.identifier.trim() : '';
   const passwordRaw = typeof rawBody.password === 'string' ? rawBody.password : '';
@@ -150,8 +166,17 @@ export function validateLoginRequest(rawBody: unknown): ValidationOutcome<Saniti
   let identifierType: 'phone' | 'email' = 'email';
   let identifierValue = '';
 
-  if (!identifierRaw) {
-    fieldErrors.identifier = 'Enter your phone number or email address.';
+  if (hasExplicitEmailField) {
+    const emailCheck = validateEmailAddress(emailRaw);
+    if (!emailCheck.valid && emailCheck.error) {
+      fieldErrors.email = emailCheck.error;
+    } else {
+      identifierType = 'email';
+      identifierValue = emailCheck.sanitized;
+    }
+  } else if (!identifierRaw) {
+    fieldErrors.email = 'Email address is required.';
+    fieldErrors.identifier = 'Enter your email address or phone number.';
   } else if (identifierRaw.includes('@')) {
     const emailCheck = validateEmailAddress(identifierRaw);
     if (!emailCheck.valid && emailCheck.error) {
@@ -164,7 +189,7 @@ export function validateLoginRequest(rawBody: unknown): ValidationOutcome<Saniti
     const phoneCheck = normalizePhone(identifierRaw);
     if (!phoneCheck.valid || !phoneCheck.e164) {
       fieldErrors.identifier =
-        'Enter a valid phone number (e.g. 0772123456 or +447700900123) or email address.';
+        'Enter a valid email address (e.g. name@example.com) or phone number.';
     } else {
       identifierType = 'phone';
       identifierValue = phoneCheck.e164;
@@ -180,7 +205,7 @@ export function validateLoginRequest(rawBody: unknown): ValidationOutcome<Saniti
   if (Object.keys(fieldErrors).length > 0) {
     return {
       valid: false,
-      message: 'Please check your login details.',
+      message: 'Please check your sign-in details.',
       fieldErrors,
     };
   }
@@ -198,7 +223,7 @@ export function validateLoginRequest(rawBody: unknown): ValidationOutcome<Saniti
 export interface SanitizedProfileUpdatePayload {
   fullName: string;
   phoneE164: string;
-  email: string;
+  submittedEmail: string | null;
   homeArea: string | null;
 }
 
@@ -217,7 +242,18 @@ export function validateProfileUpdateRequest(
   if (forbidden.length > 0) {
     return {
       valid: false,
-      message: 'System-locked fields (Customer ID, Role, Status) cannot be edited.',
+      message:
+        'Protected account fields (Customer ID, Role, Permissions, Status) cannot be edited.',
+      fieldErrors: {},
+    };
+  }
+
+  const allowedKeys = new Set(['full_name', 'phone', 'address', 'email']);
+  const unexpectedKeys = Object.keys(rawBody).filter((key) => !allowedKeys.has(key));
+  if (unexpectedKeys.length > 0) {
+    return {
+      valid: false,
+      message: 'Unsupported profile fields were submitted and rejected.',
       fieldErrors: {},
     };
   }
@@ -237,11 +273,16 @@ export function validateProfileUpdateRequest(
     fieldErrors.phone = phoneCheck.error;
   }
 
-  const emailCheck = validateEmailAddress(
-    typeof rawBody.email === 'string' ? rawBody.email : '',
-  );
-  if (!emailCheck.valid && emailCheck.error) {
-    fieldErrors.email = emailCheck.error;
+  let submittedEmail: string | null = null;
+  if (rawBody.email !== undefined) {
+    const emailCheck = validateEmailAddress(
+      typeof rawBody.email === 'string' ? rawBody.email : '',
+    );
+    if (!emailCheck.valid && emailCheck.error) {
+      fieldErrors.email = emailCheck.error;
+    } else {
+      submittedEmail = emailCheck.sanitized;
+    }
   }
 
   const addressCheck = validateHomeArea(rawBody.address);
@@ -262,8 +303,66 @@ export function validateProfileUpdateRequest(
     data: {
       fullName: nameCheck.sanitized,
       phoneE164: phoneCheck.e164,
-      email: emailCheck.sanitized,
+      submittedEmail,
       homeArea: addressCheck.sanitized,
+    },
+  };
+}
+
+export interface SanitizedEmailChangePayload {
+  newEmail: string;
+  currentPassword: string;
+}
+
+export function validateEmailChangeRequestPayload(
+  rawBody: unknown,
+): ValidationOutcome<SanitizedEmailChangePayload> {
+  if (!assertPlainObject(rawBody)) {
+    return {
+      valid: false,
+      message: 'Invalid email change request payload.',
+      fieldErrors: {},
+    };
+  }
+
+  const forbidden = hasForbiddenKeys(rawBody);
+  if (forbidden.length > 0) {
+    return {
+      valid: false,
+      message: 'Protected account attributes cannot be supplied.',
+      fieldErrors: {},
+    };
+  }
+
+  const fieldErrors: Record<string, string> = {};
+  const emailCheck = validateEmailAddress(
+    typeof rawBody.new_email === 'string' ? rawBody.new_email : '',
+  );
+  if (!emailCheck.valid && emailCheck.error) {
+    fieldErrors.new_email = emailCheck.error;
+  }
+
+  const currentPassword =
+    typeof rawBody.current_password === 'string' ? rawBody.current_password : '';
+  if (!currentPassword) {
+    fieldErrors.current_password = 'Enter your current password to confirm an email change.';
+  } else if (currentPassword.length > 128) {
+    fieldErrors.current_password = 'Password exceeds maximum length.';
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return {
+      valid: false,
+      message: 'Please correct the highlighted fields for your email change request.',
+      fieldErrors,
+    };
+  }
+
+  return {
+    valid: true,
+    data: {
+      newEmail: emailCheck.sanitized,
+      currentPassword,
     },
   };
 }
@@ -515,6 +614,145 @@ export function validateAppointmentRequestPayload(
       preferredDate,
       preferredTime,
       reason,
+    },
+  };
+}
+
+export interface SanitizedForgotPasswordPayload {
+  identifierType: 'email' | 'phone';
+  identifierValue: string;
+}
+
+export function validateForgotPasswordRequest(
+  rawBody: unknown,
+): ValidationOutcome<SanitizedForgotPasswordPayload> {
+  if (!assertPlainObject(rawBody)) {
+    return {
+      valid: false,
+      message: 'Invalid password reset request.',
+      fieldErrors: {},
+    };
+  }
+
+  const rawIdentifier =
+    typeof rawBody.identifier === 'string'
+      ? rawBody.identifier.trim()
+      : typeof rawBody.email === 'string'
+        ? rawBody.email.trim()
+        : '';
+
+  if (!rawIdentifier) {
+    return {
+      valid: false,
+      message: 'Enter your registered email address or Ugandan phone number.',
+      fieldErrors: {
+        identifier: 'Email address or phone number is required.',
+      },
+    };
+  }
+
+  if (rawIdentifier.includes('@')) {
+    const emailCheck = validateEmailAddress(rawIdentifier);
+    if (!emailCheck.valid) {
+      return {
+        valid: false,
+        message: 'Please enter a valid email address.',
+        fieldErrors: {
+          identifier: emailCheck.error || 'Enter a valid email address.',
+        },
+      };
+    }
+
+    return {
+      valid: true,
+      data: {
+        identifierType: 'email',
+        identifierValue: emailCheck.sanitized,
+      },
+    };
+  }
+
+  const phoneCheck = normalizePhone(rawIdentifier);
+  if (!phoneCheck.valid || !phoneCheck.e164) {
+    return {
+      valid: false,
+      message: 'Please enter a valid email address or Ugandan phone number.',
+      fieldErrors: {
+        identifier:
+          phoneCheck.error ||
+          'Enter a valid email address or Ugandan phone number (e.g. 0772123456 or +256772123456).',
+      },
+    };
+  }
+
+  return {
+    valid: true,
+    data: {
+      identifierType: 'phone',
+      identifierValue: phoneCheck.e164,
+    },
+  };
+}
+
+export interface SanitizedResetPasswordPayload {
+  token: string;
+  newPassword: string;
+}
+
+export function validateResetPasswordRequest(
+  rawBody: unknown,
+): ValidationOutcome<SanitizedResetPasswordPayload> {
+  if (!assertPlainObject(rawBody)) {
+    return {
+      valid: false,
+      message: 'Invalid password reset submission.',
+      fieldErrors: {},
+    };
+  }
+
+  const forbidden = hasForbiddenKeys(rawBody);
+  if (forbidden.length > 0) {
+    return {
+      valid: false,
+      message: 'Protected account attributes cannot be supplied during password reset.',
+      fieldErrors: {},
+    };
+  }
+
+  const fieldErrors: Record<string, string> = {};
+  const token = typeof rawBody.token === 'string' ? rawBody.token.trim() : '';
+  if (!token || token.length < 20 || token.length > 256 || !/^[A-Za-z0-9_-]+$/.test(token)) {
+    fieldErrors.token = 'Enter the valid reset code or use the full reset link.';
+  }
+
+  const newPassword = typeof rawBody.new_password === 'string' ? rawBody.new_password : '';
+  const confirmPassword =
+    typeof rawBody.confirm_password === 'string' ? rawBody.confirm_password : '';
+
+  const strength = evaluatePasswordStrength(newPassword);
+  if (!strength.valid && strength.error) {
+    fieldErrors.new_password = strength.error;
+  }
+
+  if (!confirmPassword) {
+    fieldErrors.confirm_password = 'Please confirm your new password.';
+  } else if (newPassword !== confirmPassword) {
+    fieldErrors.confirm_password = 'Passwords do not match.';
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return {
+      valid: false,
+      message: 'Please correct the highlighted fields below.',
+      fieldErrors,
+    };
+  }
+
+  return {
+    valid: true,
+    data: {
+      token,
+      newPassword,
     },
   };
 }

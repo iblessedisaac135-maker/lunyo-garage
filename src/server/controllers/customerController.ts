@@ -1,9 +1,16 @@
-import type { Response } from 'express';
+import net from 'node:net';
+import type { Request, Response } from 'express';
 import { getDatabase, runInTransaction } from '../db/database.ts';
 import type { AuthenticatedRequest } from '../middleware/ownershipGuard.ts';
 import { getNowEat } from '../utils/eatTime.ts';
 import {
+  generateSessionToken,
+  hashSessionToken,
+  verifyPassword,
+} from '../utils/password.ts';
+import {
   validateAppointmentRequestPayload,
+  validateEmailChangeRequestPayload,
   validateProfileUpdateRequest,
   validateServiceRequestPayload,
   validateVehicleRequest,
@@ -16,10 +23,78 @@ interface CustomerProfileRow {
   phone_e164: string;
   email: string;
   home_area: string | null;
+  role: 'customer' | 'staff' | 'admin';
+  status: 'active' | 'suspended';
   created_at_eat_iso: string;
   created_at_eat_display: string;
   updated_at_eat_iso: string;
   updated_at_eat_display: string;
+}
+
+const PRIVILEGED_BODY_KEYS = new Set([
+  'role',
+  'status',
+  'permissions',
+  'privileges',
+  'id',
+  'user_id',
+  'userId',
+  'customer_id',
+  'customerId',
+  'account_code',
+  'accountCode',
+  'is_admin',
+  'isAdmin',
+  'is_staff',
+  'isStaff',
+  'is_superuser',
+  'isSuperuser',
+  'password_hash',
+  'passwordHash',
+  'email_verified',
+  'emailVerified',
+]);
+
+function isPrivateOrLocalHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  if (lower === 'localhost' || lower.endsWith('.local')) {
+    return true;
+  }
+  const ipVersion = net.isIP(lower);
+  if (ipVersion === 4) {
+    const parts = lower.split('.').map(Number);
+    if (parts[0] === 10 || parts[0] === 127 || parts[0] === 0) return true;
+    if (parts[0] === 169 && parts[1] === 254) return true;
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+    if (parts[0] === 192 && parts[1] === 168) return true;
+    return false;
+  }
+  if (ipVersion === 6) {
+    return (
+      lower === '::1' ||
+      lower.startsWith('fe80:') ||
+      lower.startsWith('fc') ||
+      lower.startsWith('fd')
+    );
+  }
+  return false;
+}
+
+function getConfiguredEmailWebhook(): URL | null {
+  const rawUrl = process.env.EMAIL_VERIFICATION_WEBHOOK_URL?.trim();
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    if (isPrivateOrLocalHostname(parsed.hostname)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 function verifyOwnedVehicleId(
@@ -81,18 +156,21 @@ export function getCustomerPortalData(req: AuthenticatedRequest, res: Response) 
   const profile = db
     .prepare(
       `SELECT
-        id,
-        account_code,
-        full_name,
-        phone_e164,
-        email,
-        home_area,
-        created_at_eat_iso,
-        created_at_eat_display,
-        updated_at_eat_iso,
-        updated_at_eat_display
-      FROM customers
-      WHERE id = ?
+        c.id,
+        c.account_code,
+        c.full_name,
+        c.phone_e164,
+        u.email,
+        c.home_area,
+        u.role,
+        u.status,
+        c.created_at_eat_iso,
+        c.created_at_eat_display,
+        c.updated_at_eat_iso,
+        c.updated_at_eat_display
+      FROM customers c
+      INNER JOIN users u ON u.id = c.user_id
+      WHERE c.id = ?
       LIMIT 1`,
     )
     .get(customerId) as CustomerProfileRow | undefined;
@@ -101,6 +179,23 @@ export function getCustomerPortalData(req: AuthenticatedRequest, res: Response) 
     res.status(404).json({ error: 'Customer profile not found.' });
     return;
   }
+
+  const pendingEmailChange = db
+    .prepare(
+      `SELECT
+        pending_email,
+        created_at_eat_display,
+        expires_at_ms
+      FROM email_change_requests
+      WHERE customer_id = ?
+        AND verified_at_eat_iso IS NULL
+        AND expires_at_ms > ?
+      ORDER BY id DESC
+      LIMIT 1`,
+    )
+    .get(customerId, Date.now()) as
+    | { pending_email: string; created_at_eat_display: string; expires_at_ms: number }
+    | undefined;
 
   const vehicles = db
     .prepare(
@@ -220,13 +315,21 @@ export function getCustomerPortalData(req: AuthenticatedRequest, res: Response) 
       phoneE164: profile.phone_e164,
       email: profile.email,
       homeArea: profile.home_area,
-      role: 'customer',
-      status: 'active',
+      role: profile.role,
+      status: profile.status,
       createdAtEatIso: profile.created_at_eat_iso,
       createdAtEatDisplay: profile.created_at_eat_display,
       updatedAtEatIso: profile.updated_at_eat_iso,
       updatedAtEatDisplay: profile.updated_at_eat_display || profile.created_at_eat_display,
     },
+    emailVerificationConfigured: Boolean(getConfiguredEmailWebhook()),
+    pendingEmailChange: pendingEmailChange
+      ? {
+          pendingEmail: pendingEmailChange.pending_email,
+          requestedAtEatDisplay: pendingEmailChange.created_at_eat_display,
+          expiresAtMs: pendingEmailChange.expires_at_ms,
+        }
+      : null,
     vehicles,
     serviceRequests,
     appointmentRequests,
@@ -239,6 +342,41 @@ export function getCustomerPortalData(req: AuthenticatedRequest, res: Response) 
 export function updateCustomerProfile(req: AuthenticatedRequest, res: Response) {
   const customerId = req.authUser!.customerId!;
   const userId = req.authUser!.userId;
+  const db = getDatabase();
+
+  if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) {
+    const attemptedPrivilegedKeys = Object.keys(req.body as Record<string, unknown>).filter((key) =>
+      PRIVILEGED_BODY_KEYS.has(key),
+    );
+    if (attemptedPrivilegedKeys.length > 0) {
+      const nowEat = getNowEat();
+      db.prepare(
+        `INSERT INTO audit_logs (
+          actor_user_id,
+          target_customer_id,
+          action,
+          details,
+          ip_address,
+          occurred_at_eat_iso,
+          occurred_at_eat_display
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        userId,
+        customerId,
+        'PROFILE_FORBIDDEN_FIELD_ATTEMPT',
+        `Blocked attempt to modify protected system fields (${attemptedPrivilegedKeys.join(', ')}) on customer #${customerId}.`,
+        req.ip || null,
+        nowEat.iso,
+        nowEat.display,
+      );
+
+      res.status(403).json({
+        error:
+          'Protected account fields (Customer ID, Role, Permissions, Status) cannot be edited.',
+      });
+      return;
+    }
+  }
 
   const validation = validateProfileUpdateRequest(req.body);
   if (validation.valid === false) {
@@ -249,31 +387,62 @@ export function updateCustomerProfile(req: AuthenticatedRequest, res: Response) 
     return;
   }
 
-  const { fullName, phoneE164, email, homeArea } = validation.data;
-  const db = getDatabase();
+  const { fullName, phoneE164, submittedEmail, homeArea } = validation.data;
 
-  // Ensure the updated phone number or email is not already used by ANOTHER customer
-  const conflicts = db
-    .prepare(
-      'SELECT id, phone_e164, email FROM users WHERE (phone_e164 = ? OR email = ?) AND id != ?',
-    )
-    .all(phoneE164, email, userId) as Array<{ id: number; phone_e164: string; email: string }>;
+  // Enforce FR-08 rule: Do not change the authenticated login identity merely by updating a normal profile field
+  const currentUserRow = db
+    .prepare('SELECT email, role, status FROM users WHERE id = ? LIMIT 1')
+    .get(userId) as { email: string; role: string; status: string } | undefined;
 
-  if (conflicts.length > 0) {
-    const fieldErrors: Record<string, string> = {};
-    for (const row of conflicts) {
-      if (row.phone_e164 === phoneE164) {
-        fieldErrors.phone =
-          'This phone number is already registered to another customer account.';
-      }
-      if (row.email === email) {
-        fieldErrors.email = 'This email address is already used by another customer account.';
-      }
-    }
+  if (!currentUserRow) {
+    res.status(404).json({ error: 'Authenticated account not found.' });
+    return;
+  }
 
+  if (submittedEmail !== null && submittedEmail !== currentUserRow.email) {
+    const nowEat = getNowEat();
+    db.prepare(
+      `INSERT INTO audit_logs (
+        actor_user_id,
+        target_customer_id,
+        action,
+        details,
+        ip_address,
+        occurred_at_eat_iso,
+        occurred_at_eat_display
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      userId,
+      customerId,
+      'EMAIL_DIRECT_MUTATION_BLOCKED',
+      `Blocked direct email modification attempt via regular profile PATCH on customer #${customerId}.`,
+      req.ip || null,
+      nowEat.iso,
+      nowEat.display,
+    );
+
+    res.status(403).json({
+      error:
+        'Your sign-in email cannot be changed directly as a regular profile field. Use the verified email-change workflow.',
+      fieldErrors: {
+        email:
+          'Sign-in email requires identity confirmation and verification. Use the Change Sign-In Email section.',
+      },
+    });
+    return;
+  }
+
+  // Ensure the updated phone number is not already registered to ANOTHER user
+  const phoneConflict = db
+    .prepare('SELECT id FROM users WHERE phone_e164 = ? AND id != ? LIMIT 1')
+    .get(phoneE164, userId) as { id: number } | undefined;
+
+  if (phoneConflict) {
     res.status(409).json({
-      error: 'Phone number or email address is already taken by another customer.',
-      fieldErrors,
+      error: 'Phone number is already registered to another customer.',
+      fieldErrors: {
+        phone: 'This phone number is already registered to another customer account.',
+      },
     });
     return;
   }
@@ -287,25 +456,23 @@ export function updateCustomerProfile(req: AuthenticatedRequest, res: Response) 
           `UPDATE users
            SET full_name = ?,
                phone_e164 = ?,
-               email = ?,
                updated_at_eat_iso = ?,
                updated_at_eat_display = ?
            WHERE id = ?`,
         )
-        .run(fullName, phoneE164, email, nowEat.iso, nowEat.display, userId);
+        .run(fullName, phoneE164, nowEat.iso, nowEat.display, userId);
 
       txDb
         .prepare(
           `UPDATE customers
            SET full_name = ?,
                phone_e164 = ?,
-               email = ?,
                home_area = ?,
                updated_at_eat_iso = ?,
                updated_at_eat_display = ?
            WHERE id = ?`,
         )
-        .run(fullName, phoneE164, email, homeArea, nowEat.iso, nowEat.display, customerId);
+        .run(fullName, phoneE164, homeArea, nowEat.iso, nowEat.display, customerId);
 
       txDb
         .prepare(
@@ -323,7 +490,7 @@ export function updateCustomerProfile(req: AuthenticatedRequest, res: Response) 
           userId,
           customerId,
           'PROFILE_UPDATED',
-          `Updated customer profile details (${phoneE164}, ${email}).`,
+          `Updated customer personal details (${fullName}, ${phoneE164}). Login email remained ${currentUserRow.email}.`,
           req.ip || null,
           nowEat.iso,
           nowEat.display,
@@ -332,18 +499,21 @@ export function updateCustomerProfile(req: AuthenticatedRequest, res: Response) 
       return txDb
         .prepare(
           `SELECT
-            id,
-            account_code,
-            full_name,
-            phone_e164,
-            email,
-            home_area,
-            created_at_eat_iso,
-            created_at_eat_display,
-            updated_at_eat_iso,
-            updated_at_eat_display
-          FROM customers
-          WHERE id = ?
+            c.id,
+            c.account_code,
+            c.full_name,
+            c.phone_e164,
+            u.email,
+            c.home_area,
+            u.role,
+            u.status,
+            c.created_at_eat_iso,
+            c.created_at_eat_display,
+            c.updated_at_eat_iso,
+            c.updated_at_eat_display
+          FROM customers c
+          INNER JOIN users u ON u.id = c.user_id
+          WHERE c.id = ?
           LIMIT 1`,
         )
         .get(customerId) as unknown as CustomerProfileRow;
@@ -359,8 +529,8 @@ export function updateCustomerProfile(req: AuthenticatedRequest, res: Response) 
         phoneE164: updated.phone_e164,
         email: updated.email,
         homeArea: updated.home_area,
-        role: 'customer',
-        status: 'active',
+        role: updated.role,
+        status: updated.status,
         createdAtEatIso: updated.created_at_eat_iso,
         createdAtEatDisplay: updated.created_at_eat_display,
         updatedAtEatIso: updated.updated_at_eat_iso,
@@ -371,9 +541,9 @@ export function updateCustomerProfile(req: AuthenticatedRequest, res: Response) 
     const msg = error instanceof Error ? error.message : '';
     if (msg.includes('UNIQUE constraint failed')) {
       res.status(409).json({
-        error: 'Phone number or email address is already taken by another customer.',
+        error: 'Phone number is already taken by another customer.',
         fieldErrors: {
-          phone: 'Phone number or email is already in use.',
+          phone: 'Phone number is already in use.',
         },
       });
       return;
@@ -383,6 +553,343 @@ export function updateCustomerProfile(req: AuthenticatedRequest, res: Response) 
     res.status(500).json({
       error: 'Unable to save your profile updates right now. Please try again.',
     });
+  }
+}
+
+export async function requestCustomerEmailChange(req: AuthenticatedRequest, res: Response) {
+  const customerId = req.authUser!.customerId!;
+  const userId = req.authUser!.userId;
+  const db = getDatabase();
+
+  const validation = validateEmailChangeRequestPayload(req.body);
+  if (validation.valid === false) {
+    res.status(400).json({
+      error: validation.message,
+      fieldErrors: validation.fieldErrors,
+    });
+    return;
+  }
+
+  const { newEmail, currentPassword } = validation.data;
+
+  const userRow = db
+    .prepare('SELECT id, full_name, email, password_hash FROM users WHERE id = ? LIMIT 1')
+    .get(userId) as
+    | { id: number; full_name: string; email: string; password_hash: string }
+    | undefined;
+
+  if (!userRow) {
+    res.status(404).json({ error: 'Authenticated account not found.' });
+    return;
+  }
+
+  if (newEmail === userRow.email) {
+    res.status(400).json({
+      error: 'The new email address is the same as your current sign-in email.',
+      fieldErrors: {
+        new_email: 'Enter a different email address from your current sign-in email.',
+      },
+    });
+    return;
+  }
+
+  const emailConflict = db
+    .prepare('SELECT id FROM users WHERE email = ? AND id != ? LIMIT 1')
+    .get(newEmail, userId) as { id: number } | undefined;
+
+  if (emailConflict) {
+    res.status(409).json({
+      error: 'This email address is already registered to another account.',
+      fieldErrors: {
+        new_email: 'This email address is already in use by another account.',
+      },
+    });
+    return;
+  }
+
+  const passwordValid = await verifyPassword(currentPassword, userRow.password_hash);
+  if (!passwordValid) {
+    const nowEat = getNowEat();
+    db.prepare(
+      `INSERT INTO audit_logs (
+        actor_user_id,
+        target_customer_id,
+        action,
+        details,
+        ip_address,
+        occurred_at_eat_iso,
+        occurred_at_eat_display
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      userId,
+      customerId,
+      'EMAIL_CHANGE_REAUTH_FAILED',
+      `Incorrect password supplied during email-change request for customer #${customerId}.`,
+      req.ip || null,
+      nowEat.iso,
+      nowEat.display,
+    );
+
+    res.status(401).json({
+      error: 'Current password is incorrect. Your sign-in email remains unchanged.',
+      fieldErrors: {
+        current_password: 'Incorrect current password.',
+      },
+    });
+    return;
+  }
+
+  const webhookUrl = getConfiguredEmailWebhook();
+  const nowEat = getNowEat();
+
+  if (!webhookUrl) {
+    db.prepare(
+      `INSERT INTO audit_logs (
+        actor_user_id,
+        target_customer_id,
+        action,
+        details,
+        ip_address,
+        occurred_at_eat_iso,
+        occurred_at_eat_display
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      userId,
+      customerId,
+      'EMAIL_CHANGE_UNAVAILABLE_NO_TRANSPORT',
+      `Blocked unverified email change to ${newEmail} because automated email delivery is not configured.`,
+      req.ip || null,
+      nowEat.iso,
+      nowEat.display,
+    );
+
+    res.status(503).json({
+      code: 'EMAIL_DELIVERY_NOT_CONFIGURED',
+      error:
+        'Automated email verification delivery is not configured on this server. To protect your sign-in identity, your email cannot be changed without inbox verification. Please contact Entebbe Central Garage staff or configure an email delivery provider.',
+    });
+    return;
+  }
+
+  const { rawToken, tokenHash } = generateSessionToken();
+  const expiresAtMs = Date.now() + 30 * 60 * 1000;
+
+  try {
+    runInTransaction((txDb) => {
+      txDb
+        .prepare('DELETE FROM email_change_requests WHERE user_id = ? AND verified_at_eat_iso IS NULL')
+        .run(userId);
+
+      txDb
+        .prepare(
+          `INSERT INTO email_change_requests (
+            user_id,
+            customer_id,
+            current_email,
+            pending_email,
+            token_hash,
+            expires_at_ms,
+            created_at_eat_iso,
+            created_at_eat_display
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          userId,
+          customerId,
+          userRow.email,
+          newEmail,
+          tokenHash,
+          expiresAtMs,
+          nowEat.iso,
+          nowEat.display,
+        );
+    });
+
+    const apiKey = process.env.EMAIL_VERIFICATION_API_KEY?.trim();
+    const appBaseUrl = process.env.APP_URL?.trim() || '';
+    const dispatchRes = await fetch(webhookUrl.toString(), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+      },
+      body: JSON.stringify({
+        type: 'email_change_verification',
+        recipientEmail: newEmail,
+        recipientName: userRow.full_name,
+        verificationToken: rawToken,
+        verificationUrl: appBaseUrl
+          ? `${appBaseUrl.replace(/\/$/, '')}/verify-email?token=${encodeURIComponent(rawToken)}`
+          : undefined,
+        expiresAtIso: new Date(expiresAtMs).toISOString(),
+      }),
+    });
+
+    if (!dispatchRes.ok) {
+      db.prepare('DELETE FROM email_change_requests WHERE token_hash = ?').run(tokenHash);
+      res.status(502).json({
+        error: 'Unable to send the verification email right now. Your sign-in email remains unchanged.',
+      });
+      return;
+    }
+
+    db.prepare(
+      `INSERT INTO audit_logs (
+        actor_user_id,
+        target_customer_id,
+        action,
+        details,
+        ip_address,
+        occurred_at_eat_iso,
+        occurred_at_eat_display
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      userId,
+      customerId,
+      'EMAIL_CHANGE_VERIFICATION_SENT',
+      `Dispatched email verification for pending email ${newEmail}. Current email remains ${userRow.email} until verified.`,
+      req.ip || null,
+      nowEat.iso,
+      nowEat.display,
+    );
+
+    res.status(202).json({
+      message: `Verification instructions were sent to ${newEmail}. Your sign-in email will remain ${userRow.email} until verified.`,
+      pendingEmailChange: {
+        pendingEmail: newEmail,
+        requestedAtEatDisplay: nowEat.display,
+        expiresAtMs,
+      },
+    });
+  } catch (error) {
+    console.error('Email change dispatch error:', error);
+    db.prepare('DELETE FROM email_change_requests WHERE token_hash = ?').run(tokenHash);
+    res.status(500).json({
+      error: 'Unable to initiate email verification right now. Your sign-in email remains unchanged.',
+    });
+  }
+}
+
+export function cancelCustomerEmailChange(req: AuthenticatedRequest, res: Response) {
+  const customerId = req.authUser!.customerId!;
+  const userId = req.authUser!.userId;
+  const db = getDatabase();
+
+  db.prepare(
+    'DELETE FROM email_change_requests WHERE customer_id = ? AND user_id = ? AND verified_at_eat_iso IS NULL',
+  ).run(customerId, userId);
+
+  res.status(200).json({ message: 'Pending email change request cancelled.' });
+}
+
+export function verifyCustomerEmailChange(req: Request, res: Response) {
+  const rawToken = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  if (!rawToken || rawToken.length < 20) {
+    res.status(400).json({ error: 'Invalid or missing verification token.' });
+    return;
+  }
+
+  const tokenHash = hashSessionToken(rawToken);
+  const db = getDatabase();
+  const requestRow = db
+    .prepare(
+      `SELECT id, user_id, customer_id, current_email, pending_email, expires_at_ms, verified_at_eat_iso
+       FROM email_change_requests
+       WHERE token_hash = ?
+       LIMIT 1`,
+    )
+    .get(tokenHash) as
+    | {
+        id: number;
+        user_id: number;
+        customer_id: number;
+        current_email: string;
+        pending_email: string;
+        expires_at_ms: number;
+        verified_at_eat_iso: string | null;
+      }
+    | undefined;
+
+  if (!requestRow || requestRow.verified_at_eat_iso !== null) {
+    res.status(400).json({ error: 'Verification token is invalid or has already been used.' });
+    return;
+  }
+
+  if (Date.now() > requestRow.expires_at_ms) {
+    db.prepare('DELETE FROM email_change_requests WHERE id = ?').run(requestRow.id);
+    res.status(400).json({ error: 'Verification token has expired. Please request a new one.' });
+    return;
+  }
+
+  const nowEat = getNowEat();
+
+  try {
+    runInTransaction((txDb) => {
+      const conflict = txDb
+        .prepare('SELECT id FROM users WHERE email = ? AND id != ? LIMIT 1')
+        .get(requestRow.pending_email, requestRow.user_id) as { id: number } | undefined;
+
+      if (conflict) {
+        throw new Error('EMAIL_ALREADY_IN_USE');
+      }
+
+      txDb
+        .prepare(
+          `UPDATE users
+           SET email = ?, updated_at_eat_iso = ?, updated_at_eat_display = ?
+           WHERE id = ?`,
+        )
+        .run(requestRow.pending_email, nowEat.iso, nowEat.display, requestRow.user_id);
+
+      txDb
+        .prepare(
+          `UPDATE customers
+           SET email = ?, updated_at_eat_iso = ?, updated_at_eat_display = ?
+           WHERE id = ?`,
+        )
+        .run(requestRow.pending_email, nowEat.iso, nowEat.display, requestRow.customer_id);
+
+      txDb
+        .prepare('UPDATE email_change_requests SET verified_at_eat_iso = ? WHERE id = ?')
+        .run(nowEat.iso, requestRow.id);
+
+      txDb
+        .prepare(
+          `INSERT INTO audit_logs (
+            actor_user_id,
+            target_customer_id,
+            action,
+            details,
+            ip_address,
+            occurred_at_eat_iso,
+            occurred_at_eat_display
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          requestRow.user_id,
+          requestRow.customer_id,
+          'EMAIL_CHANGE_VERIFIED',
+          `Verified email change from ${requestRow.current_email} to ${requestRow.pending_email}.`,
+          req.ip || null,
+          nowEat.iso,
+          nowEat.display,
+        );
+    });
+
+    res.status(200).json({
+      message: 'Your sign-in email address has been verified and updated.',
+      email: requestRow.pending_email,
+    });
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : '';
+    if (msg === 'EMAIL_ALREADY_IN_USE' || msg.includes('UNIQUE constraint failed')) {
+      res.status(409).json({
+        error: 'This email address is already used by another account.',
+      });
+      return;
+    }
+    console.error('Email verification confirm error:', error);
+    res.status(500).json({ error: 'Unable to complete email verification.' });
   }
 }
 

@@ -1,12 +1,17 @@
 import { Router } from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import {
+  forgotPassword,
+  getCurrentSession,
   loginCustomer,
   logoutCustomer,
   registerCustomer,
+  resetPassword,
+  validatePasswordResetToken,
 } from '../controllers/authController.ts';
 import {
   addCustomerVehicle,
+  cancelCustomerEmailChange,
   createCustomerAppointment,
   createCustomerServiceRequest,
   deleteCustomerVehicle,
@@ -24,8 +29,11 @@ import {
   getOwnedVehicle,
   listAuditLogsForAdmin,
   listCustomersForStaff,
+  requestCustomerEmailChange,
   updateCustomerProfile,
+  verifyCustomerEmailChange,
 } from '../controllers/customerController.ts';
+import { loginRateLimitMiddleware } from '../middleware/loginRateLimit.ts';
 import {
   enforceCustomerOwnership,
   enforceOwnedRecord,
@@ -33,6 +41,7 @@ import {
   requireAuth,
   requireRole,
 } from '../middleware/ownershipGuard.ts';
+import { passwordResetRateLimitMiddleware } from '../middleware/passwordResetRateLimit.ts';
 
 const authAttemptBuckets = new Map<string, { count: number; resetAtMs: number }>();
 
@@ -63,11 +72,24 @@ function rateLimitAuth(maxAttempts: number, windowMs: number) {
 export function createApiRouter() {
   const router = Router();
 
-  // Public registration & login endpoints
-  router.post('/auth/register', rateLimitAuth(25, 60_000), registerCustomer);
-  router.post('/auth/login', rateLimitAuth(30, 60_000), loginCustomer);
+  // Prevent browser or intermediary caching of private auth and customer API responses
+  router.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    next();
+  });
 
-  // Authenticated logout
+  // Public registration, login, password reset & token-based email change confirmation endpoints
+  router.post('/auth/register', rateLimitAuth(25, 60_000), registerCustomer);
+  router.post('/auth/login', loginRateLimitMiddleware, loginCustomer);
+  router.post('/auth/forgot-password', passwordResetRateLimitMiddleware, forgotPassword);
+  router.post('/auth/reset-password/validate', rateLimitAuth(30, 60_000), validatePasswordResetToken);
+  router.post('/auth/reset-password', rateLimitAuth(20, 60_000), resetPassword);
+  router.post('/auth/verify-email-change', rateLimitAuth(25, 60_000), verifyCustomerEmailChange);
+
+  // Authenticated session check & logout
+  router.get('/auth/session', requireAuth, getCurrentSession);
   router.post('/auth/logout', requireAuth, logoutCustomer);
 
   // FR-10 Strictly Isolated Customer Routes (Profile, Vehicles, Service Requests, Appointments, Repair Jobs, Service History)
@@ -82,6 +104,18 @@ export function createApiRouter() {
     requireAuth,
     enforceCustomerOwnership('customerId'),
     updateCustomerProfile,
+  );
+  router.post(
+    '/customers/:customerId/email-change-request',
+    requireAuth,
+    enforceCustomerOwnership('customerId'),
+    requestCustomerEmailChange,
+  );
+  router.delete(
+    '/customers/:customerId/email-change-request',
+    requireAuth,
+    enforceCustomerOwnership('customerId'),
+    cancelCustomerEmailChange,
   );
 
   // Customer Vehicles

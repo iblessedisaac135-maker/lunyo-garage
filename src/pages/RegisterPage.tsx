@@ -1,17 +1,12 @@
-import { useState } from 'react';
 import { Clock, KeyRound, MapPin, Phone, ShieldCheck } from 'lucide-react';
 import { CustomerPortal } from '../components/CustomerPortal';
-import { CustomerAccount, CustomerSignUpForm } from '../components/CustomerSignUpForm';
+import { CustomerSignUpForm } from '../components/CustomerSignUpForm';
 import { PageHeader } from '../components/PageHeader';
-
-interface SessionState {
-  token: string;
-  customer: CustomerAccount;
-}
+import { useAuth } from '../context/AuthContext';
 
 export function RegisterPage() {
-  // Session Bearer token lives strictly in React memory (never localStorage/sessionStorage)
-  const [session, setSession] = useState<SessionState | null>(null);
+  const { session, establishSession, signOut, updateSessionCustomer, forceClearExpiredSession } =
+    useAuth();
 
   return (
     <>
@@ -28,7 +23,9 @@ export function RegisterPage() {
             <CustomerPortal
               token={session.token}
               initialCustomer={session.customer}
-              onSignedOut={() => setSession(null)}
+              onSignedOut={signOut}
+              onSessionExpired={forceClearExpiredSession}
+              onProfileSynced={updateSessionCustomer}
             />
           ) : (
             <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12">
@@ -134,7 +131,7 @@ export function RegisterPage() {
               {/* Right Sign-Up / Sign-In Form Card */}
               <div className="lg:col-span-7">
                 <CustomerSignUpForm
-                  onAuthenticated={(token, customer) => setSession({ token, customer })}
+                  onAuthenticated={(token, customer) => establishSession(token, customer)}
                 />
               </div>
             </div>

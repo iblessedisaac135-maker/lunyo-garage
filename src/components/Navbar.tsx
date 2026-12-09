@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Menu, X } from 'lucide-react';
+import { LogOut, Menu, X } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { PageLink, PageRoute, useNavigation } from '../context/NavigationContext';
 
 const NAV_LINKS: Array<{ label: string; to: PageRoute }> = [
@@ -12,6 +13,7 @@ const NAV_LINKS: Array<{ label: string; to: PageRoute }> = [
 
 export function Navbar() {
   const { currentRoute } = useNavigation();
+  const { isAuthenticated, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -74,15 +76,48 @@ export function Navbar() {
           })}
         </nav>
 
-        {/* Zone 3: 1 primary action */}
+        {/* Zone 3: Auth Actions */}
         <div className="flex items-center gap-3 shrink-0">
-          <PageLink
-            to="/register"
-            aria-current={currentRoute === '/register' ? 'page' : undefined}
-            className="hidden rounded-md bg-[#D4AF37] px-4 py-2 text-xs font-semibold tracking-wide text-[#09090B] whitespace-nowrap shrink-0 transition-colors duration-200 hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] sm:inline-flex"
-          >
-            Customer Sign-Up
-          </PageLink>
+          {isAuthenticated ? (
+            <>
+              <PageLink
+                to="/dashboard"
+                aria-current={currentRoute === '/dashboard' ? 'page' : undefined}
+                className="hidden rounded-md bg-[#D4AF37] px-4 py-2 text-xs font-semibold tracking-wide text-[#09090B] whitespace-nowrap shrink-0 transition-colors duration-200 hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] sm:inline-flex"
+              >
+                My Account
+              </PageLink>
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                className="hidden items-center gap-1.5 rounded-md border border-[#D4AF37]/40 px-3.5 py-2 text-xs font-semibold tracking-wide text-[#F5F3EE] whitespace-nowrap shrink-0 transition-colors duration-200 hover:border-[#D4AF37] hover:text-[#D4AF37] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] sm:inline-flex cursor-pointer"
+              >
+                <LogOut className="h-3.5 w-3.5 text-[#D4AF37]" aria-hidden="true" />
+                <span>Sign Out</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <PageLink
+                to="/login"
+                aria-current={currentRoute === '/login' ? 'page' : undefined}
+                className={`hidden px-2 py-2 text-xs font-semibold tracking-wide whitespace-nowrap shrink-0 transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37] sm:inline-flex ${
+                  currentRoute === '/login'
+                    ? 'text-[#D4AF37]'
+                    : 'text-[#D6D3CD] hover:text-[#F5F3EE]'
+                }`}
+              >
+                Sign In
+              </PageLink>
+              <PageLink
+                to="/register"
+                aria-current={currentRoute === '/register' ? 'page' : undefined}
+                className="hidden rounded-md bg-[#D4AF37] px-4 py-2 text-xs font-semibold tracking-wide text-[#09090B] whitespace-nowrap shrink-0 transition-colors duration-200 hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] sm:inline-flex"
+              >
+                Customer Sign-Up
+              </PageLink>
+            </>
+          )}
 
           <button
             type="button"
@@ -123,13 +158,45 @@ export function Navbar() {
                 </PageLink>
               );
             })}
-            <PageLink
-              to="/register"
-              onClick={handleLinkClick}
-              className="mt-2 flex min-h-[44px] items-center justify-center rounded-md bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-[#09090B] transition-colors hover:bg-[#E5C158]"
-            >
-              Customer Sign-Up
-            </PageLink>
+            {isAuthenticated ? (
+              <>
+                <PageLink
+                  to="/dashboard"
+                  onClick={handleLinkClick}
+                  className="mt-2 flex min-h-[44px] items-center justify-center rounded-md bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-[#09090B] transition-colors hover:bg-[#E5C158]"
+                >
+                  My Customer Dashboard
+                </PageLink>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleLinkClick();
+                    void signOut();
+                  }}
+                  className="flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-[#D4AF37]/40 px-4 py-2.5 text-sm font-semibold text-[#F5F3EE] transition-colors hover:border-[#D4AF37] hover:text-[#D4AF37] cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4 text-[#D4AF37]" aria-hidden="true" />
+                  <span>Sign Out</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <PageLink
+                  to="/login"
+                  onClick={handleLinkClick}
+                  className="mt-2 flex min-h-[44px] items-center justify-center rounded-md border border-[#D4AF37]/40 px-4 py-2.5 text-sm font-semibold text-[#F5F3EE] transition-colors hover:border-[#D4AF37] hover:text-[#D4AF37]"
+                >
+                  Customer Sign In
+                </PageLink>
+                <PageLink
+                  to="/register"
+                  onClick={handleLinkClick}
+                  className="flex min-h-[44px] items-center justify-center rounded-md bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-[#09090B] transition-colors hover:bg-[#E5C158]"
+                >
+                  Customer Sign-Up
+                </PageLink>
+              </>
+            )}
           </nav>
         </div>
       )}

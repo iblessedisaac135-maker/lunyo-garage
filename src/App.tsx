@@ -8,17 +8,23 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Footer } from './components/Footer';
 import { GalleryLightbox, MapModal, PrivacyModal } from './components/Modals';
 import { Navbar } from './components/Navbar';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { NavigationProvider, useNavigation } from './context/NavigationContext';
 import { GalleryItem } from './data/garageData';
 import { AboutPage } from './pages/AboutPage';
 import { ContactPage } from './pages/ContactPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { GalleryPage } from './pages/GalleryPage';
 import { HomePage } from './pages/HomePage';
+import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { ServicesPage } from './pages/ServicesPage';
 
 function AppContent() {
   const { currentRoute, navigate } = useNavigation();
+  const { isAuthenticated } = useAuth();
   const [preselectedService, setPreselectedService] = useState('');
   const [inspectedItem, setInspectedItem] = useState<GalleryItem | null>(null);
   const [mapModalOpen, setMapModalOpen] = useState(false);
@@ -45,8 +51,16 @@ function AppContent() {
             onOpenPrivacyModal={() => setPrivacyModalOpen(true)}
           />
         );
+      case '/login':
+        return <LoginPage />;
       case '/register':
         return <RegisterPage />;
+      case '/forgot-password':
+        return <ForgotPasswordPage />;
+      case '/reset-password':
+        return <ResetPasswordPage />;
+      case '/dashboard':
+        return isAuthenticated ? <DashboardPage /> : <LoginPage />;
       case '/':
       default:
         return (
@@ -93,7 +107,9 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <NavigationProvider>
-        <AppContent />
+        <AuthProvider>
+          <AppContent />
+        </AuthProvider>
       </NavigationProvider>
     </MotionConfig>
   );

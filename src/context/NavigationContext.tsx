@@ -1,8 +1,29 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 
-export type PageRoute = '/' | '/about' | '/services' | '/gallery' | '/contact' | '/register';
+export type PageRoute =
+  | '/'
+  | '/about'
+  | '/services'
+  | '/gallery'
+  | '/contact'
+  | '/login'
+  | '/register'
+  | '/forgot-password'
+  | '/reset-password'
+  | '/dashboard';
 
-export const VALID_ROUTES: PageRoute[] = ['/', '/about', '/services', '/gallery', '/contact', '/register'];
+export const VALID_ROUTES: PageRoute[] = [
+  '/',
+  '/about',
+  '/services',
+  '/gallery',
+  '/contact',
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/dashboard',
+];
 
 export const ROUTE_META: Record<PageRoute, { title: string; navLabel: string }> = {
   '/': {
@@ -25,9 +46,25 @@ export const ROUTE_META: Record<PageRoute, { title: string; navLabel: string }> 
     title: 'Contact Us | Entebbe Central Garage',
     navLabel: 'Contact',
   },
+  '/login': {
+    title: 'Customer Sign In | Entebbe Central Garage',
+    navLabel: 'Sign In',
+  },
   '/register': {
-    title: 'Customer Sign-Up | Lunyo Garage',
+    title: 'Customer Sign-Up | Entebbe Central Garage',
     navLabel: 'Customer Sign-Up',
+  },
+  '/forgot-password': {
+    title: 'Forgot Password | Lunyo Garage',
+    navLabel: 'Forgot Password',
+  },
+  '/reset-password': {
+    title: 'Set New Password | Lunyo Garage',
+    navLabel: 'Set New Password',
+  },
+  '/dashboard': {
+    title: 'Customer Dashboard | Entebbe Central Garage',
+    navLabel: 'My Account',
   },
 };
 
@@ -39,9 +76,13 @@ function normalizePath(pathname: string): PageRoute {
   return '/';
 }
 
+export interface NavigateOptions {
+  replace?: boolean;
+}
+
 interface NavigationContextValue {
   currentRoute: PageRoute;
-  navigate: (to: PageRoute) => void;
+  navigate: (to: PageRoute, options?: NavigateOptions) => void;
 }
 
 const NavigationContext = createContext<NavigationContextValue | null>(null);
@@ -51,13 +92,15 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     normalizePath(window.location.pathname),
   );
 
-  const navigate = useCallback((to: PageRoute) => {
+  const navigate = useCallback((to: PageRoute, options?: NavigateOptions) => {
     const target = normalizePath(to);
-    if (window.location.pathname !== target) {
+    if (options?.replace) {
+      window.history.replaceState({ route: target }, '', target);
+    } else if (window.location.pathname !== target) {
       window.history.pushState({ route: target }, '', target);
     }
     setCurrentRoute(target);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: options?.replace ? 'auto' : 'smooth' });
   }, []);
 
   useEffect(() => {

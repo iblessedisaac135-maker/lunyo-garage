@@ -16,6 +16,7 @@ import {
   validateFullName,
   validateHomeArea,
 } from '../shared/validation';
+import { CustomerSignInForm } from './CustomerSignInForm';
 
 export interface CustomerAccount {
   id: number;
@@ -71,14 +72,6 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
     token: string;
     customer: CustomerAccount;
   } | null>(null);
-
-  // Sign-In state
-  const [loginIdentifier, setLoginIdentifier] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-  const [showLoginPassword, setShowLoginPassword] = useState(false);
-  const [loginErrors, setLoginErrors] = useState<Record<string, string>>({});
-  const [loginBannerError, setLoginBannerError] = useState<string | null>(null);
-  const [loginSubmitting, setLoginSubmitting] = useState(false);
 
   const phonePreview = useMemo(() => normalizePhone(fields.phone), [fields.phone]);
   const passwordStrength = useMemo(
@@ -201,63 +194,6 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
     }
   };
 
-  const handleLoginSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setLoginBannerError(null);
-    setLoginErrors({});
-
-    const nextErrors: Record<string, string> = {};
-    if (!loginIdentifier.trim()) {
-      nextErrors.identifier = 'Enter your phone number or email address.';
-    }
-    if (!loginPassword) {
-      nextErrors.password = 'Enter your password.';
-    }
-
-    if (Object.keys(nextErrors).length > 0) {
-      setLoginErrors(nextErrors);
-      return;
-    }
-
-    setLoginSubmitting(true);
-    try {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          identifier: loginIdentifier,
-          password: loginPassword,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        if (data?.fieldErrors && typeof data.fieldErrors === 'object') {
-          setLoginErrors(data.fieldErrors);
-        }
-        setLoginBannerError(
-          typeof data?.error === 'string' ? data.error : 'Sign-in failed. Please try again.',
-        );
-        return;
-      }
-
-      if (data?.token && data?.customer) {
-        onAuthenticated(data.token, data.customer, false);
-      } else if (data?.user && !data?.customer) {
-        setLoginBannerError(
-          'Staff and administrator accounts cannot access the public customer portal.',
-        );
-      }
-    } catch {
-      setLoginBannerError('Unable to reach the Lunyo Garage server. Please try again.');
-    } finally {
-      setLoginSubmitting(false);
-    }
-  };
-
   const strengthBarFillCount = passwordStrength.score;
   const strengthTextColor =
     passwordStrength.score >= 4
@@ -355,7 +291,6 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
           aria-selected={mode === 'register'}
           onClick={() => {
             setMode('register');
-            setLoginBannerError(null);
           }}
           className={`min-h-[42px] rounded px-3 py-2 text-xs font-semibold tracking-wide whitespace-nowrap transition-colors sm:text-sm cursor-pointer ${
             mode === 'register'
@@ -742,127 +677,11 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
           </div>
         </form>
       ) : (
-        <form onSubmit={handleLoginSubmit} noValidate className="space-y-5">
-          <div>
-            <h2 className="font-display text-2xl font-bold text-[#F5F3EE]">
-              Customer Sign In
-            </h2>
-            <p className="mt-1.5 text-sm text-[#A8A29E]">
-              Sign in with your phone number or email address to access your private records.
-            </p>
-          </div>
-
-          {loginBannerError && (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 rounded-md border border-rose-500/40 bg-rose-500/10 p-3.5 text-sm text-rose-200"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
-              <span>{loginBannerError}</span>
-            </div>
-          )}
-
-          <div>
-            <label
-              htmlFor="login-identifier"
-              className="block text-xs font-semibold tracking-wide text-[#D6D3CD] uppercase"
-            >
-              Phone Number or Email <span className="text-[#D4AF37]">*</span>
-            </label>
-            <input
-              id="login-identifier"
-              type="text"
-              autoComplete="username"
-              placeholder="0772123456, +447700900123, or name@example.com"
-              value={loginIdentifier}
-              onChange={(e) => {
-                setLoginIdentifier(e.target.value);
-                setLoginBannerError(null);
-              }}
-              aria-invalid={Boolean(loginErrors.identifier)}
-              className={`mt-2 w-full rounded-md border bg-[#09090B] px-4 py-3 text-sm text-[#F5F3EE] placeholder-[#6B675E] transition-colors focus:outline-none ${
-                loginErrors.identifier
-                  ? 'border-rose-500 focus:border-rose-400'
-                  : 'border-white/15 focus:border-[#D4AF37]'
-              }`}
-            />
-            {loginErrors.identifier && (
-              <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-xs text-rose-400">
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{loginErrors.identifier}</span>
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label
-              htmlFor="login-password"
-              className="block text-xs font-semibold tracking-wide text-[#D6D3CD] uppercase"
-            >
-              Password <span className="text-[#D4AF37]">*</span>
-            </label>
-            <div className="relative mt-2">
-              <input
-                id="login-password"
-                type={showLoginPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                placeholder="Enter your password"
-                value={loginPassword}
-                onChange={(e) => {
-                  setLoginPassword(e.target.value);
-                  setLoginBannerError(null);
-                }}
-                aria-invalid={Boolean(loginErrors.password)}
-                className={`w-full rounded-md border bg-[#09090B] py-3 pr-12 pl-4 text-sm text-[#F5F3EE] placeholder-[#6B675E] transition-colors focus:outline-none ${
-                  loginErrors.password
-                    ? 'border-rose-500 focus:border-rose-400'
-                    : 'border-white/15 focus:border-[#D4AF37]'
-                }`}
-              />
-              <button
-                type="button"
-                onClick={() => setShowLoginPassword((prev) => !prev)}
-                aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
-                className="absolute top-1/2 right-1 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded text-[#A8A29E] transition-colors hover:text-[#D4AF37] cursor-pointer"
-              >
-                {showLoginPassword ? (
-                  <EyeOff className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Eye className="h-4 w-4" aria-hidden="true" />
-                )}
-              </button>
-            </div>
-            {loginErrors.password && (
-              <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-xs text-rose-400">
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{loginErrors.password}</span>
-              </p>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            disabled={loginSubmitting}
-            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#09090B] transition-colors hover:bg-[#E5C158] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer"
-          >
-            <Lock className="h-4 w-4" aria-hidden="true" />
-            <span>{loginSubmitting ? 'Verifying...' : 'Sign In to My Account'}</span>
-          </button>
-
-          <p className="text-center text-xs text-[#D6D3CD]">
-            Need a customer account?{' '}
-            <button
-              type="button"
-              onClick={() => {
-                setMode('register');
-                setLoginBannerError(null);
-              }}
-              className="font-semibold text-[#D4AF37] underline-offset-4 hover:underline cursor-pointer"
-            >
-              Create account
-            </button>
-          </p>
-        </form>
+        <CustomerSignInForm
+          embedded
+          onSwitchToRegister={() => setMode('register')}
+          onAuthenticated={(token, customer) => onAuthenticated(token, customer, false)}
+        />
       )}
     </div>
   );

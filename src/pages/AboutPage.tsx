@@ -2,7 +2,7 @@ import { ArrowRight } from 'lucide-react';
 import { About } from '../components/About';
 import { PageHeader } from '../components/PageHeader';
 import { PageLink } from '../context/NavigationContext';
-import { GARAGE_INFO } from '../data/garageData';
+import { GARAGE_INFO, MISSION_VISION } from '../data/garageData';
 
 interface AboutPageProps {
   onOpenMapModal: () => void;
@@ -39,22 +39,77 @@ export function AboutPage({ onOpenMapModal }: AboutPageProps) {
   return (
     <>
       <PageHeader
-        eyebrow="About Lunyo Garage"
+        eyebrow="About Entebbe Central Garage"
         currentPageLabel="About Us"
         title="Craftsmanship, Practical Diagnostics & Local Trust in Entebbe"
-        description={`Located at ${GARAGE_INFO.verifiedLocation}, Lunyo Garage focuses on reliable vehicle care without guesswork or hidden surprises.`}
+        description={`Located at ${GARAGE_INFO.verifiedLocation}, Entebbe Central Garage focuses on reliable vehicle care without guesswork or hidden surprises.`}
       />
 
       <About onOpenMapModal={onOpenMapModal} />
 
+      {/* Corporate Mission & Vision */}
       <section className="border-t border-white/10 bg-[#09090B] py-20 lg:py-24">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div className="max-w-2xl">
+            <div className="flex items-center gap-3">
+              <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/70" />
+              <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+                Purpose &amp; Direction
+              </p>
+            </div>
+            <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#F5F3EE] sm:text-4xl">
+              Our Mission &amp; Vision
+            </h2>
+          </div>
+
+          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
+            <article className="relative overflow-hidden rounded-lg border border-[#D4AF37]/30 bg-[#111115] p-8">
+              <div
+                aria-hidden="true"
+                className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-[#D4AF37] via-[#D4AF37]/40 to-transparent"
+              />
+              <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+                {MISSION_VISION.mission.label}
+              </p>
+              <h3 className="mt-3 font-display text-2xl font-semibold text-[#F5F3EE]">
+                {MISSION_VISION.mission.title}
+              </h3>
+              <p className="mt-3 text-sm leading-relaxed text-[#D6D3CD]">
+                {MISSION_VISION.mission.body}
+              </p>
+            </article>
+
+            <article className="relative overflow-hidden rounded-lg border border-white/15 bg-[#111115] p-8">
+              <div
+                aria-hidden="true"
+                className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-white/40 via-white/15 to-transparent"
+              />
+              <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+                {MISSION_VISION.vision.label}
+              </p>
+              <h3 className="mt-3 font-display text-2xl font-semibold text-[#F5F3EE]">
+                {MISSION_VISION.vision.title}
+              </h3>
+              <p className="mt-3 text-sm leading-relaxed text-[#D6D3CD]">
+                {MISSION_VISION.vision.body}
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      {/* Workshop Workflow */}
+      <section className="border-t border-white/10 bg-[#101014] py-20 lg:py-24">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 border-b border-white/10 pb-8 sm:flex-row sm:items-end">
             <div>
-              <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
-                How We Work
-              </p>
-              <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#F5F3EE]">
+              <div className="flex items-center gap-3">
+                <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/70" />
+                <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+                  How We Work
+                </p>
+              </div>
+              <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#F5F3EE]">
                 From Intake to Vehicle Handover
               </h2>
             </div>
@@ -72,7 +127,7 @@ export function AboutPage({ onOpenMapModal }: AboutPageProps) {
             {WORKSHOP_STEPS.map((item) => (
               <div
                 key={item.step}
-                className="rounded-lg border border-white/10 bg-[#111115] p-6 transition-colors duration-200 hover:border-[#D4AF37]/50"
+                className="rounded-lg border border-white/10 bg-[#0B0B0E] p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#D4AF37]/50"
               >
                 <span className="font-mono text-sm font-medium tabular-nums text-[#D4AF37]">
                   {item.step}

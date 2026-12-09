@@ -28,20 +28,23 @@ export function Gallery({ onInspectItem }: GalleryProps) {
     <section id="gallery" className="border-t border-white/10 bg-[#101014] py-20 lg:py-28">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         {/* Header + Filter Bar */}
-        <div className="flex flex-col justify-between gap-6 border-b border-white/10 pb-10 lg:flex-row lg:items-end">
-          <div>
-            <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
-              Gallery
-            </p>
+        <div className="flex flex-col justify-between gap-6 border-b border-white/10 pb-10">
+          <div className="max-w-2xl">
+            <div className="flex items-center gap-3">
+              <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/70" />
+              <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+                Gallery
+              </p>
+            </div>
             <h2
               className="mt-3 font-display text-3xl font-bold tracking-tight text-[#F5F3EE] sm:text-4xl"
               style={{ textWrap: 'balance' }}
             >
               Inside the Workshop &amp; Service Bays
             </h2>
-            <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#A8A29E]">
+            <p className="mt-3 text-sm leading-relaxed text-[#A8A29E]">
               Organized across four workshop sections—garage exterior, mechanics working, vehicles
-              being repaired, and garage interior—ready for authentic photos from Entebbe.
+              being repaired, and garage interior. Click any photograph to inspect it in detail.
             </p>
           </div>
 
@@ -78,7 +81,7 @@ export function Gallery({ onInspectItem }: GalleryProps) {
               return (
                 <div
                   key={item.id}
-                  className="flex aspect-[4/3] flex-col justify-between rounded-lg border border-[#D4AF37]/30 bg-gradient-to-br from-[#16140E] to-[#0B0B0D] p-7"
+                  className="flex aspect-[4/3] flex-col justify-between rounded-lg border border-[#D4AF37]/30 bg-gradient-to-br from-[#16140E] to-[#0B0B0D] p-7 transition-all duration-200 hover:border-[#D4AF37]/60"
                 >
                   <div>
                     <p className="text-xs font-medium text-[#D4AF37]">{item.category}</p>
@@ -114,10 +117,10 @@ export function Gallery({ onInspectItem }: GalleryProps) {
                 />
                 <div
                   aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-t from-[#09090B]/95 via-[#09090B]/35 to-transparent"
+                  className="absolute inset-0 bg-gradient-to-t from-[#09090B]/95 via-[#09090B]/40 to-transparent"
                 />
 
-                <div className="absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-md border border-white/15 bg-[#09090B]/80 text-[#D4AF37] opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                <div className="absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-md border border-white/15 bg-[#09090B]/85 text-[#D4AF37] opacity-0 transition-opacity duration-200 group-hover:opacity-100">
                   <Expand className="h-4 w-4" aria-hidden="true" />
                 </div>
 

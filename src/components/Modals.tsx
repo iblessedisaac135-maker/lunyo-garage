@@ -201,7 +201,7 @@ export function PrivacyModal({ open, onClose }: PrivacyModalProps) {
               >
                 Customer Privacy Notice
               </h3>
-              <p className="text-xs text-[#A8A29E]">Lunyo Garage · Entebbe, Uganda</p>
+              <p className="text-xs text-[#A8A29E]">Entebbe Central Garage · Entebbe, Uganda</p>
             </div>
           </div>
           <button

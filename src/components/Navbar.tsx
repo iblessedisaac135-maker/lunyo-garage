@@ -44,9 +44,9 @@ export function Navbar() {
         {/* Zone 1: Single-line Brand Wordmark */}
         <PageLink
           to="/"
-          className="font-display text-lg font-bold tracking-wide text-[#F5F3EE] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37]"
+          className="font-display text-base font-bold tracking-wide text-[#F5F3EE] whitespace-nowrap shrink-0 sm:text-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37]"
         >
-          LUNYO <span className="text-[#D4AF37]">GARAGE</span>
+          ENTEBBE <span className="text-[#D4AF37]">CENTRAL GARAGE</span>
         </PageLink>
 
         {/* Zone 2: 5 concise single-line text nav links */}

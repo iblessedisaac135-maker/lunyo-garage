@@ -8,6 +8,7 @@ import {
   GARAGE_INFO,
   GalleryItem,
   SERVICES_LIST,
+  WHY_CHOOSE_US,
 } from '../data/garageData';
 
 interface HomePageProps {
@@ -28,43 +29,74 @@ export function HomePage({
     <>
       <Hero onOpenMapModal={onOpenMapModal} />
 
-      {/* About Overview */}
-      <section className="border-t border-white/10 bg-[#101014] py-20 lg:py-24">
+      {/* Corporate Overview & Why Choose Us */}
+      <section className="border-t border-white/10 bg-[#101014] py-20 lg:py-28">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
+          <div className="grid grid-cols-1 items-stretch gap-10 lg:grid-cols-12 lg:gap-14">
             <div className="lg:col-span-5">
-              <div className="aspect-[4/3] overflow-hidden rounded-lg border border-[#D4AF37]/25 bg-[#09090B]">
+              <div className="relative h-full min-h-[300px] overflow-hidden rounded-lg border border-[#D4AF37]/25 bg-[#09090B]">
                 <SafeImage
                   src={ABOUT_IMAGE}
-                  alt="Technician inspecting an open vehicle engine bay inside Lunyo Garage"
+                  alt="Ugandan mechanics inspecting a vehicle engine bay at Entebbe Central Garage"
                   className="h-full w-full object-cover"
-                  fallbackTitle="Lunyo Garage Workshop"
+                  fallbackTitle="Entebbe Central Garage Workshop"
                 />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-[#09090B]/90 via-transparent to-transparent"
+                />
+                <div className="absolute right-0 bottom-0 left-0 p-5">
+                  <p className="text-xs font-medium text-[#D4AF37]">Entebbe Workshop</p>
+                  <p className="mt-1 text-sm font-medium text-[#F5F3EE]">
+                    {GARAGE_INFO.verifiedLocation}
+                  </p>
+                </div>
               </div>
             </div>
 
-            <div className="lg:col-span-7">
-              <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
-                About Lunyo Garage
-              </p>
+            <div className="flex flex-col justify-center lg:col-span-7">
+              <div className="flex items-center gap-3">
+                <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/70" />
+                <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+                  Why Choose Entebbe Central Garage
+                </p>
+              </div>
               <h2
                 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#F5F3EE] sm:text-4xl"
                 style={{ textWrap: 'balance' }}
               >
-                Straightforward Diagnostics &amp; Honest Workshop Care
+                Built Around Clear Diagnostics &amp; Honest Workmanship
               </h2>
               <p className="mt-4 text-base leading-relaxed text-[#D6D3CD]">
                 Serving motorists around Entebbe and Kampala from {GARAGE_INFO.verifiedLocation},
-                our workshop combines careful mechanical inspection with clear communication before
-                any work begins.
+                our workshop combines hands-on mechanical skill with transparent communication
+                before any repair begins.
               </p>
 
-              <div className="mt-7 flex flex-wrap items-center gap-4">
+              {/* 4-Pillar Why Choose Us Grid */}
+              <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {WHY_CHOOSE_US.map((pillar) => (
+                  <div
+                    key={pillar.index}
+                    className="rounded-lg border border-white/10 bg-[#0B0B0E] p-5 transition-colors duration-200 hover:border-[#D4AF37]/45"
+                  >
+                    <span className="font-mono text-xs font-medium tabular-nums text-[#D4AF37]">
+                      {pillar.index}
+                    </span>
+                    <h3 className="mt-2 text-sm font-semibold text-[#F5F3EE]">{pillar.title}</h3>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[#A8A29E]">
+                      {pillar.description}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-8 flex flex-wrap items-center gap-4">
                 <PageLink
                   to="/about"
                   className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-5 py-2.5 text-sm font-semibold text-[#09090B] whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
                 >
-                  <span>Read More About Us</span>
+                  <span>About Entebbe Central Garage</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </PageLink>
 
@@ -83,14 +115,17 @@ export function HomePage({
       </section>
 
       {/* Services Overview */}
-      <section className="border-t border-white/10 bg-[#09090B] py-20 lg:py-24">
+      <section className="border-t border-white/10 bg-[#09090B] py-20 lg:py-28">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 border-b border-white/10 pb-8 sm:flex-row sm:items-end">
             <div>
-              <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
-                Our Services
-              </p>
-              <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#F5F3EE]">
+              <div className="flex items-center gap-3">
+                <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/70" />
+                <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+                  Our Services
+                </p>
+              </div>
+              <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#F5F3EE] sm:text-4xl">
                 Core Workshop Capabilities
               </h2>
             </div>
@@ -108,14 +143,30 @@ export function HomePage({
             {featuredServices.map((service) => (
               <article
                 key={service.id}
-                className="flex flex-col justify-between rounded-lg border border-white/10 bg-[#111115] p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#D4AF37]/60"
+                className="group relative flex flex-col justify-between overflow-hidden rounded-lg border border-white/10 bg-[#111115] p-7 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#D4AF37]/60"
               >
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-[#D4AF37]/50 via-transparent to-transparent opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+                />
                 <div>
                   <span className="font-mono text-sm font-medium tabular-nums text-[#D4AF37]">
                     {service.index}
                   </span>
-                  <h3 className="mt-3 text-lg font-semibold text-[#F5F3EE]">{service.title}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-[#D6D3CD]">{service.summary}</p>
+                  <h3 className="mt-3 text-lg font-semibold text-[#F5F3EE] transition-colors group-hover:text-[#D4AF37]">
+                    {service.title}
+                  </h3>
+                  <p className="mt-2.5 text-sm leading-relaxed text-[#D6D3CD]">{service.summary}</p>
+                  <ul className="mt-5 space-y-1.5 border-t border-white/10 pt-4 text-xs text-[#A8A29E]">
+                    {service.scope.map((item) => (
+                      <li key={item} className="flex items-center gap-2">
+                        <span aria-hidden="true" className="text-[#D4AF37]">
+                          ·
+                        </span>
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
 
                 <div className="mt-6 pt-2">
@@ -125,7 +176,10 @@ export function HomePage({
                     className="inline-flex min-h-[40px] items-center gap-2 text-sm font-semibold text-[#D4AF37] transition-colors hover:text-[#E5C158] cursor-pointer"
                   >
                     <span>Inquire About Service</span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    <ArrowRight
+                      className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+                      aria-hidden="true"
+                    />
                   </button>
                 </div>
               </article>
@@ -135,14 +189,17 @@ export function HomePage({
       </section>
 
       {/* Gallery Overview */}
-      <section className="border-t border-white/10 bg-[#101014] py-20 lg:py-24">
+      <section className="border-t border-white/10 bg-[#101014] py-20 lg:py-28">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 border-b border-white/10 pb-8 sm:flex-row sm:items-end">
             <div>
-              <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
-                Gallery
-              </p>
-              <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#F5F3EE]">
+              <div className="flex items-center gap-3">
+                <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/70" />
+                <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+                  Workshop Gallery
+                </p>
+              </div>
+              <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#F5F3EE] sm:text-4xl">
                 Inside Our Service Bays
               </h2>
             </div>
@@ -172,7 +229,7 @@ export function HomePage({
                 />
                 <div
                   aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-t from-[#09090B]/95 via-[#09090B]/30 to-transparent"
+                  className="absolute inset-0 bg-gradient-to-t from-[#09090B]/95 via-[#09090B]/35 to-transparent"
                 />
                 <div className="absolute right-0 bottom-0 left-0 p-5">
                   <p className="text-xs font-medium text-[#D4AF37]">{item.category}</p>
@@ -184,45 +241,48 @@ export function HomePage({
         </div>
       </section>
 
-      {/* Direct Contact Callout */}
-      <section className="border-t border-[#D4AF37]/25 bg-[#09090B] py-16 lg:py-20">
+      {/* Corporate Booking & WhatsApp Conversion Band */}
+      <section className="border-t border-[#D4AF37]/25 bg-gradient-to-b from-[#11100C] to-[#09090B] py-18 lg:py-22">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-8 px-4 sm:px-6 lg:flex-row lg:items-center lg:px-8">
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
-              Ready to Book or Ask a Question
-            </p>
-            <h2 className="mt-2 font-display text-2xl font-bold text-[#F5F3EE] sm:text-3xl">
-              Speak Directly With the Lunyo Garage Desk
+            <div className="flex items-center gap-3">
+              <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/70" />
+              <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+                Book an Inspection
+              </p>
+            </div>
+            <h2 className="mt-3 font-display text-2xl font-bold text-[#F5F3EE] sm:text-3xl">
+              Speak Directly With the Entebbe Central Garage Desk
             </h2>
-            <p className="mt-3 text-sm leading-relaxed text-[#A8A29E]">
-              Reach us in {GARAGE_INFO.verifiedLocation} by phone, WhatsApp, or through our
-              dedicated inquiry page.
+            <p className="mt-3 text-sm leading-relaxed text-[#D6D3CD]">
+              Reach us at {GARAGE_INFO.verifiedLocation} by telephone, WhatsApp, or through our
+              service inquiry form.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <PageLink
               to="/contact"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-6 py-2.5 text-sm font-semibold text-[#09090B] whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#E5C158]"
+              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-6 py-2.5 text-sm font-semibold text-[#09090B] whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#E5C158]"
             >
               <span>Contact Us</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </PageLink>
             <a
-              href={GARAGE_INFO.phoneHref}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-[#D4AF37]/45 px-4 py-2.5 text-sm font-semibold text-[#F5F3EE] whitespace-nowrap transition-colors hover:border-[#D4AF37] hover:text-[#D4AF37]"
-            >
-              <Phone className="h-4 w-4 text-[#D4AF37]" aria-hidden="true" />
-              <span>Call {GARAGE_INFO.phoneDisplay}</span>
-            </a>
-            <a
               href={GARAGE_INFO.whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-white/15 px-4 py-2.5 text-sm font-semibold text-[#F5F3EE] whitespace-nowrap transition-colors hover:border-[#D4AF37] hover:text-[#D4AF37]"
+              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-md border border-[#D4AF37]/50 px-5 py-2.5 text-sm font-semibold text-[#D4AF37] whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#D4AF37] hover:text-[#09090B]"
             >
-              <MessageCircle className="h-4 w-4 text-[#D4AF37]" aria-hidden="true" />
-              <span>WhatsApp</span>
+              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+              <span>Book on WhatsApp</span>
+            </a>
+            <a
+              href={GARAGE_INFO.phoneHref}
+              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-md border border-white/15 px-5 py-2.5 text-sm font-semibold text-[#F5F3EE] whitespace-nowrap transition-colors hover:border-[#D4AF37] hover:text-[#D4AF37]"
+            >
+              <Phone className="h-4 w-4 text-[#D4AF37]" aria-hidden="true" />
+              <span className="font-mono tabular-nums">{GARAGE_INFO.phoneDisplay}</span>
             </a>
           </div>
         </div>

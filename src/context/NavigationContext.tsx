@@ -6,23 +6,23 @@ export const VALID_ROUTES: PageRoute[] = ['/', '/about', '/services', '/gallery'
 
 export const ROUTE_META: Record<PageRoute, { title: string; navLabel: string }> = {
   '/': {
-    title: 'Lunyo Garage | Automotive Care in Lunyo, Entebbe',
+    title: 'Entebbe Central Garage | Automotive Care in Entebbe, Uganda',
     navLabel: 'Home',
   },
   '/about': {
-    title: 'About Us | Lunyo Garage',
+    title: 'About Us | Entebbe Central Garage',
     navLabel: 'About',
   },
   '/services': {
-    title: 'Our Services | Lunyo Garage',
+    title: 'Our Services | Entebbe Central Garage',
     navLabel: 'Services',
   },
   '/gallery': {
-    title: 'Gallery | Lunyo Garage',
+    title: 'Gallery | Entebbe Central Garage',
     navLabel: 'Gallery',
   },
   '/contact': {
-    title: 'Contact Us | Lunyo Garage',
+    title: 'Contact Us | Entebbe Central Garage',
     navLabel: 'Contact',
   },
 };

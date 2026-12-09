@@ -12,7 +12,7 @@ export function SafeImage({
   src,
   alt,
   className = '',
-  fallbackTitle = 'Lunyo Garage',
+  fallbackTitle = 'Entebbe Central Garage',
 }: SafeImageProps) {
   const [hasError, setHasError] = useState(false);
 
@@ -27,7 +27,7 @@ export function SafeImage({
           <Wrench className="h-5 w-5" aria-hidden="true" />
         </div>
         <p className="font-display text-base font-semibold text-[#F5F3EE]">{fallbackTitle}</p>
-        <p className="mt-1 text-xs text-[#A8A29E]">Lunyo, Entebbe, Uganda</p>
+        <p className="mt-1 text-xs text-[#A8A29E]">Entebbe, Uganda</p>
       </div>
     );
   }

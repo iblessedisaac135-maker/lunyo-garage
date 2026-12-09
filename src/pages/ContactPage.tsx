@@ -18,7 +18,7 @@ export function ContactPage({
       <PageHeader
         eyebrow="Get in Touch"
         currentPageLabel="Contact Us"
-        title="Contact Lunyo Garage & Prepare Your Service Request"
+        title="Contact Entebbe Central Garage & Prepare Your Service Request"
         description={`Visit us at ${GARAGE_INFO.verifiedLocation}, reach out directly by phone or WhatsApp, or prepare an inquiry draft below.`}
       />
 

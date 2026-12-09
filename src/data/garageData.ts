@@ -36,7 +36,7 @@ export interface ServiceInquiry {
 }
 
 export const GARAGE_INFO = {
-  businessName: 'Lunyo Garage',
+  businessName: 'Entebbe Central Garage',
   verifiedLocation: 'Near Kambarage / Nyerere Barracks, Entebbe, Uganda',
   shortLocation: 'Entebbe, Uganda',
   landmark: 'Near Kambarage / Nyerere Barracks',
@@ -48,7 +48,7 @@ export const GARAGE_INFO = {
   emailDisplay: 'iblessedisaac135@gmail.com',
   emailHref: 'mailto:iblessedisaac135@gmail.com',
   googleMapsHref:
-    'https://www.google.com/maps/search/?api=1&query=Lunyo+Garage+Near+Kambarage+Nyerere+Barracks+Entebbe+Uganda',
+    'https://www.google.com/maps/search/?api=1&query=Entebbe+Central+Garage+Near+Kambarage+Nyerere+Barracks+Entebbe+Uganda',
   openingHours: 'Mon – Sat, 8:00 AM – 6:00 PM EAT (UTC+3)',
   confirmationNote: 'To be confirmed by management',
 } as const;
@@ -72,29 +72,75 @@ export const SOCIAL_LINKS: SocialLinkItem[] = [
   {
     id: 'facebook',
     label: 'Facebook',
-    handle: '@lunyogarage (To be confirmed)',
+    handle: '@entebbecentralgarage (To be confirmed)',
     href: 'https://facebook.com',
     isExternal: true,
   },
   {
     id: 'instagram',
     label: 'Instagram',
-    handle: '@lunyogarage (To be confirmed)',
+    handle: '@entebbecentralgarage (To be confirmed)',
     href: 'https://instagram.com',
     isExternal: true,
   },
   {
     id: 'x',
     label: 'X (Twitter)',
-    handle: '@lunyogarage (To be confirmed)',
+    handle: '@entebbecentralgarage (To be confirmed)',
     href: 'https://x.com',
     isExternal: true,
   },
 ];
 
-// Replace these image paths with your authentic garage photographs when ready
-export const HERO_IMAGE = '/src/assets/images/hero_lunyo_garage_1796115863519.jpg';
-export const ABOUT_IMAGE = '/src/assets/images/about_workshop_precision_1796115864860.jpg';
+// Authentic Ugandan/East African workshop photography + preserved suitable garage visuals
+export const HERO_IMAGE = '/src/assets/images/hero_uganda_garage_1796807908487.jpg';
+export const ABOUT_IMAGE = '/src/assets/images/about_ugandan_mechanics_1796807908565.jpg';
+
+export interface WhyChooseItem {
+  index: string;
+  title: string;
+  description: string;
+}
+
+export const WHY_CHOOSE_US: WhyChooseItem[] = [
+  {
+    index: '01.',
+    title: 'Inspection-First Diagnostics',
+    description:
+      'Every vehicle receives a practical fault check and clear explanation of findings before repair work proceeds.',
+  },
+  {
+    index: '02.',
+    title: 'Entebbe & Highway Readiness',
+    description:
+      'Servicing tailored to passenger cars, 4x4 SUVs, and commercial pickups operating across Entebbe and Kampala.',
+  },
+  {
+    index: '03.',
+    title: 'Direct Workshop Desk Access',
+    description:
+      'Speak straight with the team by telephone, WhatsApp, or in person—no call-center layers or unclear handoffs.',
+  },
+  {
+    index: '04.',
+    title: 'Accessible Entebbe Location',
+    description:
+      'Conveniently situated near Kambarage / Nyerere Barracks, Entebbe, Uganda for scheduled maintenance or urgent checks.',
+  },
+];
+
+export const MISSION_VISION = {
+  mission: {
+    label: 'Our Mission',
+    title: 'Reliable, Transparent Vehicle Care',
+    body: 'To keep motorists across Entebbe safe on the road through accurate diagnostics, careful mechanical servicing, and straightforward communication at every step.',
+  },
+  vision: {
+    label: 'Our Vision',
+    title: 'A Trusted Workshop Standard in Entebbe',
+    body: 'To be the garage motorists and fleet owners around Entebbe rely on first for honest advice, dependable workmanship, and organized vehicle handover.',
+  },
+} as const;
 
 export const SERVICES_LIST: ServiceItem[] = [
   {
@@ -204,8 +250,8 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     category: 'Vehicles Being Repaired',
     title: 'Brake & Suspension Servicing on Lift',
     caption:
-      'Underbody brake, rotor, and suspension inspection during active repair (ready for authentic vehicle repair photo).',
-    image: '/src/assets/images/gallery_brakes_wheel_1796115865055.jpg',
+      'Ugandan workshop technician inspecting pickup brake assembly and underbody suspension on a hydraulic lift.',
+    image: '/src/assets/images/gallery_uganda_repair_1796807909972.jpg',
   },
   {
     id: 'gal-garage-interior',
@@ -218,9 +264,9 @@ export const GALLERY_ITEMS: GalleryItem[] = [
   {
     id: 'gal-walkin-note',
     category: 'Garage Exterior',
-    title: 'Visit Lunyo Garage in Person',
+    title: 'Visit Entebbe Central Garage in Person',
     caption:
-      'Find us near Kambarage / Nyerere Barracks, Entebbe, Uganda. Authentic garage photographs are updated directly by Lunyo Garage management.',
+      'Find us near Kambarage / Nyerere Barracks, Entebbe, Uganda. Authentic garage photographs are updated directly by Entebbe Central Garage management.',
     isTypographicSlot: true,
   },
 ];

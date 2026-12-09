@@ -29,7 +29,7 @@ export function Footer({ onOpenMapModal, onOpenPrivacyModal }: FooterProps) {
               to="/"
               className="font-display text-lg font-bold tracking-wide text-[#F5F3EE]"
             >
-              LUNYO <span className="text-[#D4AF37]">GARAGE</span>
+              ENTEBBE <span className="text-[#D4AF37]">CENTRAL GARAGE</span>
             </PageLink>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-[#A8A29E]">
               {GARAGE_INFO.verifiedLocation}. Automotive diagnostics, servicing, mechanical

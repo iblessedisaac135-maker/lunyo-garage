@@ -39,6 +39,14 @@ function formatNowEAT(): string {
   }
 }
 
+interface FieldErrors {
+  fullName?: string;
+  phone?: string;
+  email?: string;
+  serviceCategory?: string;
+  notes?: string;
+}
+
 export function Contact({
   preselectedService,
   onOpenMapModal,
@@ -52,6 +60,7 @@ export function Contact({
   const [preferredDate, setPreferredDate] = useState('');
   const [preferredTime, setPreferredTime] = useState('');
   const [notes, setNotes] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState('');
   const [latestSubmission, setLatestSubmission] = useState<ServiceInquiry | null>(null);
   const [savedInquiries, setSavedInquiries] = useState<ServiceInquiry[]>([]);
@@ -61,6 +70,7 @@ export function Contact({
   useEffect(() => {
     if (preselectedService) {
       setServiceCategory(preselectedService);
+      setFieldErrors((prev) => ({ ...prev, serviceCategory: undefined }));
     }
   }, [preselectedService]);
 
@@ -82,13 +92,27 @@ export function Contact({
     e.preventDefault();
     setFormError('');
 
-    if (!fullName.trim() || !phone.trim() || !serviceCategory.trim() || !notes.trim()) {
-      setFormError('Please fill in your name, phone number, service needed, and issue details.');
-      return;
+    const errors: FieldErrors = {};
+    if (!fullName.trim()) {
+      errors.fullName = 'Please enter your full name.';
+    }
+    if (!phone.trim()) {
+      errors.phone = 'Please enter a telephone or WhatsApp number.';
+    }
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      errors.email = 'Please enter a valid email address or leave this field blank.';
+    }
+    if (!serviceCategory.trim()) {
+      errors.serviceCategory = 'Please select the service you need.';
+    }
+    if (!notes.trim()) {
+      errors.notes = 'Please briefly describe the issue or service request.';
     }
 
-    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setFormError('Please enter a valid email address or leave the email field blank.');
+    setFieldErrors(errors);
+
+    if (Object.keys(errors).length > 0) {
+      setFormError('Please review the highlighted fields before saving your inquiry.');
       return;
     }
 
@@ -123,11 +147,12 @@ export function Contact({
     setPreferredDate('');
     setPreferredTime('');
     setNotes('');
+    setFieldErrors({});
   };
 
   const buildWhatsAppSummaryUrl = (item: ServiceInquiry) => {
     const text = [
-      `Hello Lunyo Garage (${item.referenceId}),`,
+      `Hello Entebbe Central Garage (${item.referenceId}),`,
       `Name: ${item.fullName}`,
       `Phone: ${item.phone}`,
       `Vehicle: ${item.vehicleDetails}`,
@@ -139,7 +164,7 @@ export function Contact({
   };
 
   const handleCopySummary = async (item: ServiceInquiry) => {
-    const text = `Lunyo Garage Inquiry ${item.referenceId} | ${item.fullName} (${item.phone}) | Vehicle: ${item.vehicleDetails} | Service: ${item.serviceCategory} | Slot: ${item.preferredDate} ${item.preferredTime} | Notes: ${item.notes}`;
+    const text = `Entebbe Central Garage Inquiry ${item.referenceId} | ${item.fullName} (${item.phone}) | Vehicle: ${item.vehicleDetails} | Service: ${item.serviceCategory} | Slot: ${item.preferredDate} ${item.preferredTime} | Notes: ${item.notes}`;
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(item.referenceId);
@@ -154,113 +179,136 @@ export function Contact({
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="max-w-2xl">
-          <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
-            Contact Us
-          </p>
+          <div className="flex items-center gap-3">
+            <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/70" />
+            <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+              Contact Us
+            </p>
+          </div>
           <h2
             className="mt-3 font-display text-3xl font-bold tracking-tight text-[#F5F3EE] sm:text-4xl"
             style={{ textWrap: 'balance' }}
           >
-            Reach Lunyo Garage or Request a Service Slot
+            Reach Entebbe Central Garage or Request a Service Slot
           </h2>
           <p className="mt-4 text-base leading-relaxed text-[#A8A29E]">
-            Contact our Entebbe workshop directly by phone, WhatsApp, or email, or prepare a
-            service inquiry below before visiting us.
+            Call or message our workshop desk directly, view our location in Entebbe, or prepare a
+            structured service inquiry below.
           </p>
         </div>
 
+        {/* High-Visibility Location Banner */}
+        <div className="mt-10 flex flex-col justify-between gap-5 rounded-lg border border-[#D4AF37]/30 bg-gradient-to-r from-[#16140E] via-[#111115] to-[#111115] p-6 sm:flex-row sm:items-center sm:p-7">
+          <div className="flex items-start gap-4">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-[#D4AF37]/40 bg-[#D4AF37]/15 text-[#D4AF37]">
+              <MapPin className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+                Workshop Location
+              </p>
+              <p className="mt-1 text-base font-semibold text-[#F5F3EE]">
+                {GARAGE_INFO.verifiedLocation}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <a
+              href={GARAGE_INFO.googleMapsHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-5 py-2.5 text-sm font-semibold text-[#09090B] whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#E5C158]"
+            >
+              <span>Open Google Maps</span>
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            </a>
+            <button
+              type="button"
+              onClick={onOpenMapModal}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-white/15 px-4 py-2.5 text-sm font-medium text-[#F5F3EE] whitespace-nowrap transition-colors hover:border-[#D4AF37] hover:text-[#D4AF37] cursor-pointer"
+            >
+              Directions Info
+            </button>
+          </div>
+        </div>
+
         {/* 2-Column Layout */}
-        <div className="mt-12 grid grid-cols-1 gap-10 lg:grid-cols-12">
+        <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
           {/* Left Column: Direct Contact Channels */}
-          <div className="flex flex-col justify-between rounded-lg border border-[#D4AF37]/25 bg-[#111115] p-7 sm:p-8 lg:col-span-5">
+          <div className="flex flex-col justify-between rounded-lg border border-white/10 bg-[#111115] p-7 sm:p-8 lg:col-span-5">
             <div>
               <h3 className="font-display text-2xl font-semibold text-[#F5F3EE]">
                 Direct Contact Channels
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-[#A8A29E]">
-                Reach {GARAGE_INFO.businessName} directly by telephone, WhatsApp, or email, or
-                open directions to our workshop in Entebbe.
+                Connect straight with {GARAGE_INFO.businessName} using any verified channel below.
               </p>
 
-              <div className="mt-8 space-y-6 border-t border-white/10 pt-6">
-                <div className="flex items-start gap-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#D4AF37]/30 bg-[#D4AF37]/10 text-[#D4AF37]">
-                    <MapPin className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-medium text-[#D4AF37]">Location</p>
-                    <p className="mt-1 text-sm font-medium text-[#F5F3EE]">
-                      {GARAGE_INFO.verifiedLocation}
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-                      <a
-                        href={GARAGE_INFO.googleMapsHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#D4AF37] underline underline-offset-4 hover:text-[#E5C158]"
-                      >
-                        <span>Open Google Maps</span>
-                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                      </a>
-                      <button
-                        type="button"
-                        onClick={onOpenMapModal}
-                        className="text-xs font-medium text-[#A8A29E] underline underline-offset-4 hover:text-[#D4AF37] cursor-pointer"
-                      >
-                        Directions Summary
-                      </button>
+              <div className="mt-7 space-y-4">
+                <a
+                  href={GARAGE_INFO.phoneHref}
+                  className="group flex items-center justify-between gap-4 rounded-lg border border-white/10 bg-[#0B0B0E] p-4 transition-colors hover:border-[#D4AF37]/60"
+                >
+                  <div className="flex items-center gap-3.5">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#D4AF37]/30 bg-[#D4AF37]/10 text-[#D4AF37]">
+                      <Phone className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-medium text-[#D4AF37]">Telephone</p>
+                      <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[#F5F3EE] group-hover:text-[#D4AF37]">
+                        {GARAGE_INFO.phoneDisplay}
+                      </p>
                     </div>
                   </div>
-                </div>
+                  <span className="text-xs font-semibold text-[#D4AF37] whitespace-nowrap">
+                    Call Now
+                  </span>
+                </a>
 
-                <div className="flex items-start gap-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#D4AF37]/30 bg-[#D4AF37]/10 text-[#D4AF37]">
-                    <Phone className="h-5 w-5" aria-hidden="true" />
+                <a
+                  href={GARAGE_INFO.whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group flex items-center justify-between gap-4 rounded-lg border border-white/10 bg-[#0B0B0E] p-4 transition-colors hover:border-[#D4AF37]/60"
+                >
+                  <div className="flex items-center gap-3.5">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#D4AF37]/30 bg-[#D4AF37]/10 text-[#D4AF37]">
+                      <MessageCircle className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-medium text-[#D4AF37]">WhatsApp</p>
+                      <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[#F5F3EE] group-hover:text-[#D4AF37]">
+                        {GARAGE_INFO.whatsappDisplay}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-xs font-medium text-[#D4AF37]">Telephone</p>
-                    <a
-                      href={GARAGE_INFO.phoneHref}
-                      className="mt-1 block font-mono text-sm tabular-nums text-[#F5F3EE] hover:text-[#D4AF37]"
-                    >
-                      {GARAGE_INFO.phoneDisplay}
-                    </a>
-                  </div>
-                </div>
+                  <span className="text-xs font-semibold text-[#D4AF37] whitespace-nowrap">
+                    Chat
+                  </span>
+                </a>
 
-                <div className="flex items-start gap-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#D4AF37]/30 bg-[#D4AF37]/10 text-[#D4AF37]">
-                    <MessageCircle className="h-5 w-5" aria-hidden="true" />
+                <a
+                  href={GARAGE_INFO.emailHref}
+                  className="group flex items-center justify-between gap-4 rounded-lg border border-white/10 bg-[#0B0B0E] p-4 transition-colors hover:border-[#D4AF37]/60"
+                >
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#D4AF37]/30 bg-[#D4AF37]/10 text-[#D4AF37]">
+                      <Mail className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-[#D4AF37]">Email</p>
+                      <p className="mt-0.5 truncate text-sm font-medium text-[#F5F3EE] group-hover:text-[#D4AF37]">
+                        {GARAGE_INFO.emailDisplay}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-xs font-medium text-[#D4AF37]">WhatsApp</p>
-                    <a
-                      href={GARAGE_INFO.whatsappHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-1 block font-mono text-sm tabular-nums text-[#F5F3EE] hover:text-[#D4AF37]"
-                    >
-                      {GARAGE_INFO.whatsappDisplay}
-                    </a>
-                  </div>
-                </div>
+                  <span className="text-xs font-semibold text-[#D4AF37] whitespace-nowrap shrink-0">
+                    Email
+                  </span>
+                </a>
 
-                <div className="flex items-start gap-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#D4AF37]/30 bg-[#D4AF37]/10 text-[#D4AF37]">
-                    <Mail className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium text-[#D4AF37]">Email</p>
-                    <a
-                      href={GARAGE_INFO.emailHref}
-                      className="mt-1 block break-all text-sm text-[#F5F3EE] hover:text-[#D4AF37]"
-                    >
-                      {GARAGE_INFO.emailDisplay}
-                    </a>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-4">
+                <div className="flex items-start gap-3.5 rounded-lg border border-white/10 bg-[#0B0B0E] p-4">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#D4AF37]/30 bg-[#D4AF37]/10 text-[#D4AF37]">
                     <Clock className="h-5 w-5" aria-hidden="true" />
                   </div>
@@ -277,10 +325,10 @@ export function Contact({
             </div>
 
             {/* Quick Customer Contact Action Buttons */}
-            <div className="mt-8 grid grid-cols-1 gap-3 border-t border-white/10 pt-6 sm:grid-cols-2">
+            <div className="mt-7 grid grid-cols-1 gap-3 border-t border-white/10 pt-6 sm:grid-cols-2">
               <a
                 href={GARAGE_INFO.phoneHref}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-[#09090B] whitespace-nowrap transition-colors hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-[#09090B] whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
               >
                 <Phone className="h-4 w-4" aria-hidden="true" />
                 <span>Call Telephone</span>
@@ -289,26 +337,10 @@ export function Contact({
                 href={GARAGE_INFO.whatsappHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-[#D4AF37]/50 bg-transparent px-4 py-2.5 text-sm font-semibold text-[#D4AF37] whitespace-nowrap transition-colors hover:bg-[#D4AF37] hover:text-[#09090B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-md border border-[#D4AF37]/50 bg-transparent px-4 py-2.5 text-sm font-semibold text-[#D4AF37] whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#D4AF37] hover:text-[#09090B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
               >
                 <MessageCircle className="h-4 w-4" aria-hidden="true" />
                 <span>WhatsApp Chat</span>
-              </a>
-              <a
-                href={GARAGE_INFO.emailHref}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-white/15 px-4 py-2.5 text-sm font-medium text-[#F5F3EE] whitespace-nowrap transition-colors hover:border-[#D4AF37]/60 hover:text-[#D4AF37]"
-              >
-                <Mail className="h-4 w-4 text-[#D4AF37]" aria-hidden="true" />
-                <span>Send Email</span>
-              </a>
-              <a
-                href={GARAGE_INFO.googleMapsHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-white/15 px-4 py-2.5 text-sm font-medium text-[#F5F3EE] whitespace-nowrap transition-colors hover:border-[#D4AF37]/60 hover:text-[#D4AF37]"
-              >
-                <MapPin className="h-4 w-4 text-[#D4AF37]" aria-hidden="true" />
-                <span>Google Maps</span>
               </a>
             </div>
 
@@ -328,7 +360,7 @@ export function Contact({
                   >
                     <span className="font-medium">{social.label}</span>
                     <span className="inline-flex items-center gap-1 text-[#A8A29E]">
-                      <span className="truncate max-w-[115px]">{social.handle}</span>
+                      <span className="max-w-[115px] truncate">{social.handle}</span>
                       <ExternalLink className="h-3 w-3 shrink-0 text-[#D4AF37]" aria-hidden="true" />
                     </span>
                   </a>
@@ -398,154 +430,231 @@ export function Contact({
               </div>
             )}
 
-            <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-5">
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="contact-name"
-                    className="mb-1.5 block text-xs font-semibold tracking-wide text-[#D6D3CD]"
-                  >
-                    Full Name <span className="text-[#D4AF37]">*</span>
-                  </label>
-                  <input
-                    id="contact-name"
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. Samuel Kato"
-                    className="min-h-[44px] w-full rounded-md border border-white/15 bg-[#09090B] px-3.5 py-2.5 text-sm text-[#F5F3EE] placeholder:text-[#78716C] focus:border-[#D4AF37] focus:outline-none"
-                  />
+            <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-6">
+              {/* Group 1: Customer Details */}
+              <div className="space-y-4">
+                <p className="font-mono text-xs font-medium text-[#D4AF37]">
+                  01. Customer Contact Details
+                </p>
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="contact-name"
+                      className="mb-1.5 block text-xs font-semibold tracking-wide text-[#D6D3CD]"
+                    >
+                      Full Name <span className="text-[#D4AF37]">*</span>
+                    </label>
+                    <input
+                      id="contact-name"
+                      type="text"
+                      required
+                      value={fullName}
+                      onChange={(e) => {
+                        setFullName(e.target.value);
+                        if (fieldErrors.fullName) {
+                          setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
+                        }
+                      }}
+                      placeholder="e.g. Samuel Kato"
+                      aria-invalid={Boolean(fieldErrors.fullName)}
+                      className={`min-h-[44px] w-full rounded-md border bg-[#09090B] px-3.5 py-2.5 text-sm text-[#F5F3EE] placeholder:text-[#78716C] focus:outline-none ${
+                        fieldErrors.fullName
+                          ? 'border-red-400/70 focus:border-red-400'
+                          : 'border-white/15 focus:border-[#D4AF37]'
+                      }`}
+                    />
+                    {fieldErrors.fullName && (
+                      <p className="mt-1.5 text-xs text-red-300">{fieldErrors.fullName}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="contact-phone"
+                      className="mb-1.5 block text-xs font-semibold tracking-wide text-[#D6D3CD]"
+                    >
+                      Phone Number <span className="text-[#D4AF37]">*</span>
+                    </label>
+                    <input
+                      id="contact-phone"
+                      type="tel"
+                      required
+                      value={phone}
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        if (fieldErrors.phone) {
+                          setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                        }
+                      }}
+                      placeholder="+256 7XX XXX XXX"
+                      aria-invalid={Boolean(fieldErrors.phone)}
+                      className={`min-h-[44px] w-full rounded-md border bg-[#09090B] px-3.5 py-2.5 font-mono text-sm text-[#F5F3EE] placeholder:font-sans placeholder:text-[#78716C] focus:outline-none ${
+                        fieldErrors.phone
+                          ? 'border-red-400/70 focus:border-red-400'
+                          : 'border-white/15 focus:border-[#D4AF37]'
+                      }`}
+                    />
+                    {fieldErrors.phone && (
+                      <p className="mt-1.5 text-xs text-red-300">{fieldErrors.phone}</p>
+                    )}
+                  </div>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="contact-phone"
-                    className="mb-1.5 block text-xs font-semibold tracking-wide text-[#D6D3CD]"
-                  >
-                    Phone Number <span className="text-[#D4AF37]">*</span>
-                  </label>
-                  <input
-                    id="contact-phone"
-                    type="tel"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+256 7XX XXX XXX"
-                    className="min-h-[44px] w-full rounded-md border border-white/15 bg-[#09090B] px-3.5 py-2.5 font-mono text-sm text-[#F5F3EE] placeholder:font-sans placeholder:text-[#78716C] focus:border-[#D4AF37] focus:outline-none"
-                  />
-                </div>
-              </div>
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="contact-email"
+                      className="mb-1.5 block text-xs font-semibold tracking-wide text-[#D6D3CD]"
+                    >
+                      Email Address (Optional)
+                    </label>
+                    <input
+                      id="contact-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (fieldErrors.email) {
+                          setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                        }
+                      }}
+                      placeholder="you@example.com"
+                      aria-invalid={Boolean(fieldErrors.email)}
+                      className={`min-h-[44px] w-full rounded-md border bg-[#09090B] px-3.5 py-2.5 text-sm text-[#F5F3EE] placeholder:text-[#78716C] focus:outline-none ${
+                        fieldErrors.email
+                          ? 'border-red-400/70 focus:border-red-400'
+                          : 'border-white/15 focus:border-[#D4AF37]'
+                      }`}
+                    />
+                    {fieldErrors.email && (
+                      <p className="mt-1.5 text-xs text-red-300">{fieldErrors.email}</p>
+                    )}
+                  </div>
 
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="contact-email"
-                    className="mb-1.5 block text-xs font-semibold tracking-wide text-[#D6D3CD]"
-                  >
-                    Email Address (Optional)
-                  </label>
-                  <input
-                    id="contact-email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    className="min-h-[44px] w-full rounded-md border border-white/15 bg-[#09090B] px-3.5 py-2.5 text-sm text-[#F5F3EE] placeholder:text-[#78716C] focus:border-[#D4AF37] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="contact-service"
-                    className="mb-1.5 block text-xs font-semibold tracking-wide text-[#D6D3CD]"
-                  >
-                    Service Needed <span className="text-[#D4AF37]">*</span>
-                  </label>
-                  <select
-                    id="contact-service"
-                    required
-                    value={serviceCategory}
-                    onChange={(e) => setServiceCategory(e.target.value)}
-                    className="min-h-[44px] w-full rounded-md border border-white/15 bg-[#09090B] px-3.5 py-2.5 text-sm text-[#F5F3EE] focus:border-[#D4AF37] focus:outline-none"
-                  >
-                    <option value="">Select a service category</option>
-                    {SERVICES_LIST.map((srv) => (
-                      <option key={srv.id} value={srv.title}>
-                        {srv.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-                <div className="sm:col-span-1">
-                  <label
-                    htmlFor="contact-vehicle"
-                    className="mb-1.5 block text-xs font-semibold tracking-wide text-[#D6D3CD]"
-                  >
-                    Vehicle Make &amp; Model
-                  </label>
-                  <input
-                    id="contact-vehicle"
-                    type="text"
-                    value={vehicleDetails}
-                    onChange={(e) => setVehicleDetails(e.target.value)}
-                    placeholder="e.g. Toyota Prado 2018"
-                    className="min-h-[44px] w-full rounded-md border border-white/15 bg-[#09090B] px-3.5 py-2.5 text-sm text-[#F5F3EE] placeholder:text-[#78716C] focus:border-[#D4AF37] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="contact-date"
-                    className="mb-1.5 block text-xs font-semibold tracking-wide text-[#D6D3CD]"
-                  >
-                    Preferred Date
-                  </label>
-                  <input
-                    id="contact-date"
-                    type="date"
-                    value={preferredDate}
-                    onChange={(e) => setPreferredDate(e.target.value)}
-                    className="min-h-[44px] w-full rounded-md border border-white/15 bg-[#09090B] px-3.5 py-2.5 font-mono text-sm text-[#F5F3EE] focus:border-[#D4AF37] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="contact-time"
-                    className="mb-1.5 block text-xs font-semibold tracking-wide text-[#D6D3CD]"
-                  >
-                    Preferred Time (EAT)
-                  </label>
-                  <input
-                    id="contact-time"
-                    type="time"
-                    value={preferredTime}
-                    onChange={(e) => setPreferredTime(e.target.value)}
-                    className="min-h-[44px] w-full rounded-md border border-white/15 bg-[#09090B] px-3.5 py-2.5 font-mono text-sm text-[#F5F3EE] focus:border-[#D4AF37] focus:outline-none"
-                  />
+                  <div>
+                    <label
+                      htmlFor="contact-vehicle"
+                      className="mb-1.5 block text-xs font-semibold tracking-wide text-[#D6D3CD]"
+                    >
+                      Vehicle Make &amp; Model
+                    </label>
+                    <input
+                      id="contact-vehicle"
+                      type="text"
+                      value={vehicleDetails}
+                      onChange={(e) => setVehicleDetails(e.target.value)}
+                      placeholder="e.g. Toyota Prado 2018"
+                      className="min-h-[44px] w-full rounded-md border border-white/15 bg-[#09090B] px-3.5 py-2.5 text-sm text-[#F5F3EE] placeholder:text-[#78716C] focus:border-[#D4AF37] focus:outline-none"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="contact-notes"
-                  className="mb-1.5 block text-xs font-semibold tracking-wide text-[#D6D3CD]"
-                >
-                  Issue Description or Request <span className="text-[#D4AF37]">*</span>
-                </label>
-                <textarea
-                  id="contact-notes"
-                  rows={4}
-                  required
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Describe symptoms, warning lights, or routine maintenance needed..."
-                  className="w-full rounded-md border border-white/15 bg-[#09090B] px-3.5 py-2.5 text-sm text-[#F5F3EE] placeholder:text-[#78716C] focus:border-[#D4AF37] focus:outline-none"
-                />
+              {/* Group 2: Service & Preferred Schedule */}
+              <div className="space-y-4 border-t border-white/10 pt-6">
+                <p className="font-mono text-xs font-medium text-[#D4AF37]">
+                  02. Service &amp; Preferred Timing
+                </p>
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+                  <div className="sm:col-span-1">
+                    <label
+                      htmlFor="contact-service"
+                      className="mb-1.5 block text-xs font-semibold tracking-wide text-[#D6D3CD]"
+                    >
+                      Service Needed <span className="text-[#D4AF37]">*</span>
+                    </label>
+                    <select
+                      id="contact-service"
+                      required
+                      value={serviceCategory}
+                      onChange={(e) => {
+                        setServiceCategory(e.target.value);
+                        if (fieldErrors.serviceCategory) {
+                          setFieldErrors((prev) => ({ ...prev, serviceCategory: undefined }));
+                        }
+                      }}
+                      aria-invalid={Boolean(fieldErrors.serviceCategory)}
+                      className={`min-h-[44px] w-full rounded-md border bg-[#09090B] px-3.5 py-2.5 text-sm text-[#F5F3EE] focus:outline-none ${
+                        fieldErrors.serviceCategory
+                          ? 'border-red-400/70 focus:border-red-400'
+                          : 'border-white/15 focus:border-[#D4AF37]'
+                      }`}
+                    >
+                      <option value="">Select service</option>
+                      {SERVICES_LIST.map((srv) => (
+                        <option key={srv.id} value={srv.title}>
+                          {srv.title}
+                        </option>
+                      ))}
+                    </select>
+                    {fieldErrors.serviceCategory && (
+                      <p className="mt-1.5 text-xs text-red-300">{fieldErrors.serviceCategory}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="contact-date"
+                      className="mb-1.5 block text-xs font-semibold tracking-wide text-[#D6D3CD]"
+                    >
+                      Preferred Date
+                    </label>
+                    <input
+                      id="contact-date"
+                      type="date"
+                      value={preferredDate}
+                      onChange={(e) => setPreferredDate(e.target.value)}
+                      className="min-h-[44px] w-full rounded-md border border-white/15 bg-[#09090B] px-3.5 py-2.5 font-mono text-sm text-[#F5F3EE] focus:border-[#D4AF37] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="contact-time"
+                      className="mb-1.5 block text-xs font-semibold tracking-wide text-[#D6D3CD]"
+                    >
+                      Preferred Time (EAT)
+                    </label>
+                    <input
+                      id="contact-time"
+                      type="time"
+                      value={preferredTime}
+                      onChange={(e) => setPreferredTime(e.target.value)}
+                      className="min-h-[44px] w-full rounded-md border border-white/15 bg-[#09090B] px-3.5 py-2.5 font-mono text-sm text-[#F5F3EE] focus:border-[#D4AF37] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="contact-notes"
+                    className="mb-1.5 block text-xs font-semibold tracking-wide text-[#D6D3CD]"
+                  >
+                    Issue Description or Request <span className="text-[#D4AF37]">*</span>
+                  </label>
+                  <textarea
+                    id="contact-notes"
+                    rows={4}
+                    required
+                    value={notes}
+                    onChange={(e) => {
+                      setNotes(e.target.value);
+                      if (fieldErrors.notes) {
+                        setFieldErrors((prev) => ({ ...prev, notes: undefined }));
+                      }
+                    }}
+                    placeholder="Describe symptoms, warning lights, or routine maintenance needed..."
+                    aria-invalid={Boolean(fieldErrors.notes)}
+                    className={`w-full rounded-md border bg-[#09090B] px-3.5 py-2.5 text-sm text-[#F5F3EE] placeholder:text-[#78716C] focus:outline-none ${
+                      fieldErrors.notes
+                        ? 'border-red-400/70 focus:border-red-400'
+                        : 'border-white/15 focus:border-[#D4AF37]'
+                    }`}
+                  />
+                  {fieldErrors.notes && (
+                    <p className="mt-1.5 text-xs text-red-300">{fieldErrors.notes}</p>
+                  )}
+                </div>
               </div>
 
               {formError && (
@@ -557,10 +666,10 @@ export function Contact({
                 </p>
               )}
 
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 border-t border-white/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
                 <button
                   type="submit"
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#09090B] whitespace-nowrap transition-colors hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer"
+                  className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#09090B] whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer"
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />
                   <span>Prepare &amp; Save Inquiry</span>

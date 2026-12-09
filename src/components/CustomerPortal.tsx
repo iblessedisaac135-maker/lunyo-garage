@@ -1,8 +1,9 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
+  CalendarClock,
   Car,
-  CheckCircle2,
+  ClipboardList,
   Lock,
   LogOut,
   Plus,
@@ -12,6 +13,7 @@ import {
   UserCheck,
   Wrench,
 } from 'lucide-react';
+import { CustomerProfilePanel } from './CustomerProfilePanel';
 import type { CustomerAccount } from './CustomerSignUpForm';
 
 interface VehicleRecord {
@@ -24,10 +26,46 @@ interface VehicleRecord {
   created_at_eat_display: string;
 }
 
+interface ServiceRequestRecord {
+  id: number;
+  customer_id: number;
+  vehicle_id: number | null;
+  vehicle_plate: string | null;
+  service_type: string;
+  description: string;
+  status: string;
+  created_at_eat_display: string;
+}
+
+interface AppointmentRequestRecord {
+  id: number;
+  customer_id: number;
+  vehicle_id: number | null;
+  vehicle_plate: string | null;
+  preferred_date: string;
+  preferred_time: string;
+  reason: string;
+  status: string;
+  created_at_eat_display: string;
+}
+
+interface RepairJobRecord {
+  id: number;
+  customer_id: number;
+  vehicle_id: number | null;
+  vehicle_plate: string | null;
+  job_code: string;
+  title: string;
+  diagnosis_notes: string | null;
+  status: string;
+  updated_at_eat_display: string;
+}
+
 interface ServiceHistoryRecord {
   id: number;
   customer_id: number;
   vehicle_id: number | null;
+  vehicle_plate: string | null;
   service_type: string;
   status: string;
   summary: string;
@@ -47,24 +85,23 @@ interface CustomerPortalProps {
   onSignedOut: () => void;
 }
 
+type DashboardTab = 'profile' | 'vehicles' | 'requests' | 'repairs' | 'security';
+
 export function CustomerPortal({
   token,
   initialCustomer,
   onSignedOut,
 }: CustomerPortalProps) {
+  const [activeTab, setActiveTab] = useState<DashboardTab>('profile');
   const [customer, setCustomer] = useState<CustomerAccount>(initialCustomer);
   const [vehicles, setVehicles] = useState<VehicleRecord[]>([]);
+  const [serviceRequests, setServiceRequests] = useState<ServiceRequestRecord[]>([]);
+  const [appointmentRequests, setAppointmentRequests] = useState<AppointmentRequestRecord[]>([]);
+  const [repairJobs, setRepairJobs] = useState<RepairJobRecord[]>([]);
   const [serviceHistory, setServiceHistory] = useState<ServiceHistoryRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-
-  // Profile edit
-  const [editName, setEditName] = useState(initialCustomer.fullName);
-  const [editAddress, setEditAddress] = useState(initialCustomer.homeArea ?? '');
-  const [profileSaving, setProfileSaving] = useState(false);
-  const [profileMessage, setProfileMessage] = useState<string | null>(null);
-  const [profileError, setProfileError] = useState<string | null>(null);
 
   // Vehicle form
   const [plateNumber, setPlateNumber] = useState('');
@@ -73,6 +110,21 @@ export function CustomerPortal({
   const [vehicleNotes, setVehicleNotes] = useState('');
   const [vehicleSaving, setVehicleSaving] = useState(false);
   const [vehicleError, setVehicleError] = useState<string | null>(null);
+
+  // Service request form
+  const [srVehicleId, setSrVehicleId] = useState('');
+  const [srServiceType, setSrServiceType] = useState('');
+  const [srDescription, setSrDescription] = useState('');
+  const [srSaving, setSrSaving] = useState(false);
+  const [srError, setSrError] = useState<string | null>(null);
+
+  // Appointment request form
+  const [apVehicleId, setApVehicleId] = useState('');
+  const [apDate, setApDate] = useState('');
+  const [apTime, setApTime] = useState('09:00 EAT');
+  const [apReason, setApReason] = useState('');
+  const [apSaving, setApSaving] = useState(false);
+  const [apError, setApError] = useState<string | null>(null);
 
   // Strict privacy verification check (FR-10)
   const [privacyCheckResult, setPrivacyCheckResult] = useState<{
@@ -101,9 +153,12 @@ export function CustomerPortal({
       }
 
       setCustomer(data.customer);
-      setEditName(data.customer.fullName);
-      setEditAddress(data.customer.homeArea ?? '');
       setVehicles(Array.isArray(data.vehicles) ? data.vehicles : []);
+      setServiceRequests(Array.isArray(data.serviceRequests) ? data.serviceRequests : []);
+      setAppointmentRequests(
+        Array.isArray(data.appointmentRequests) ? data.appointmentRequests : [],
+      );
+      setRepairJobs(Array.isArray(data.repairJobs) ? data.repairJobs : []);
       setServiceHistory(Array.isArray(data.serviceHistory) ? data.serviceHistory : []);
       setAuditLogs(Array.isArray(data.auditLogs) ? data.auditLogs : []);
     } catch {
@@ -117,45 +172,13 @@ export function CustomerPortal({
     loadPortal();
   }, [loadPortal]);
 
-  const handleProfileSave = async (e: FormEvent) => {
-    e.preventDefault();
-    setProfileSaving(true);
-    setProfileMessage(null);
-    setProfileError(null);
-
-    try {
-      const response = await fetch(`/api/customers/${customer.id}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          full_name: editName,
-          address: editAddress,
-        }),
-      });
-      const data = await response.json();
-
-      if (!response.ok) {
-        setProfileError(
-          data?.fieldErrors?.full_name ||
-            data?.fieldErrors?.address ||
-            data?.error ||
-            'Unable to update profile.',
-        );
-        return;
-      }
-
-      setCustomer(data.customer);
-      setProfileMessage('Your profile changes were saved.');
+  const handleProfileSaved = useCallback(
+    async (updatedCustomer: CustomerAccount) => {
+      setCustomer(updatedCustomer);
       await loadPortal();
-    } catch {
-      setProfileError('Unable to reach server.');
-    } finally {
-      setProfileSaving(false);
-    }
-  };
+    },
+    [loadPortal],
+  );
 
   const handleAddVehicle = async (e: FormEvent) => {
     e.preventDefault();
@@ -217,6 +240,123 @@ export function CustomerPortal({
     }
   };
 
+  const handleCreateServiceRequest = async (e: FormEvent) => {
+    e.preventDefault();
+    setSrSaving(true);
+    setSrError(null);
+
+    try {
+      const response = await fetch(`/api/customers/${customer.id}/service-requests`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          vehicle_id: srVehicleId ? Number(srVehicleId) : null,
+          service_type: srServiceType,
+          description: srDescription,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setSrError(
+          data?.fieldErrors?.service_type ||
+            data?.fieldErrors?.description ||
+            data?.fieldErrors?.vehicle_id ||
+            data?.error ||
+            'Could not submit service request.',
+        );
+        return;
+      }
+
+      setSrVehicleId('');
+      setSrServiceType('');
+      setSrDescription('');
+      await loadPortal();
+    } catch {
+      setSrError('Unable to reach server.');
+    } finally {
+      setSrSaving(false);
+    }
+  };
+
+  const handleRemoveServiceRequest = async (requestId: number) => {
+    try {
+      const response = await fetch(`/api/service-requests/${requestId}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (response.ok) {
+        await loadPortal();
+      }
+    } catch {
+      // Ignore silent network interruption
+    }
+  };
+
+  const handleCreateAppointment = async (e: FormEvent) => {
+    e.preventDefault();
+    setApSaving(true);
+    setApError(null);
+
+    try {
+      const response = await fetch(`/api/customers/${customer.id}/appointments`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          vehicle_id: apVehicleId ? Number(apVehicleId) : null,
+          preferred_date: apDate,
+          preferred_time: apTime,
+          reason: apReason,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setApError(
+          data?.fieldErrors?.preferred_date ||
+            data?.fieldErrors?.preferred_time ||
+            data?.fieldErrors?.reason ||
+            data?.fieldErrors?.vehicle_id ||
+            data?.error ||
+            'Could not save appointment request.',
+        );
+        return;
+      }
+
+      setApVehicleId('');
+      setApDate('');
+      setApTime('09:00 EAT');
+      setApReason('');
+      await loadPortal();
+    } catch {
+      setApError('Unable to reach server.');
+    } finally {
+      setApSaving(false);
+    }
+  };
+
+  const handleRemoveAppointment = async (appointmentId: number) => {
+    try {
+      const response = await fetch(`/api/appointments/${appointmentId}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (response.ok) {
+        await loadPortal();
+      }
+    } catch {
+      // Ignore silent network interruption
+    }
+  };
+
   const handleVerifyPrivacyGuard = async () => {
     setPrivacyChecking(true);
     setPrivacyCheckResult(null);
@@ -230,8 +370,7 @@ export function CustomerPortal({
       const data = await response.json();
       setPrivacyCheckResult({
         status: response.status,
-        message:
-          data?.error || 'Server denied access to another customer account.',
+        message: data?.error || 'Server denied access to another customer account.',
       });
       await loadPortal();
     } catch {
@@ -266,15 +405,16 @@ export function CustomerPortal({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
             <span>{customer.accountCode}</span>
             <span aria-hidden="true">·</span>
-            <span>Role: Customer</span>
+            <span>Role: {customer.role}</span>
             <span aria-hidden="true">·</span>
-            <span>Private Account Lock Active</span>
+            <span>Status: {customer.status}</span>
           </div>
           <h2 className="font-display mt-2 text-2xl font-bold text-[#F5F3EE] sm:text-3xl">
             Welcome, {customer.fullName}
           </h2>
           <p className="mt-1.5 font-mono text-xs tabular-nums text-[#A8A29E]">
-            {customer.phoneE164} · {customer.email} · Registered {customer.createdAtEatDisplay}
+            {customer.phoneE164} · {customer.email}
+            {customer.homeArea ? ` · ${customer.homeArea}` : ''}
           </p>
         </div>
 
@@ -288,6 +428,90 @@ export function CustomerPortal({
         </button>
       </div>
 
+      {/* Dashboard Navigation Tabs */}
+      <div
+        role="tablist"
+        aria-label="Customer Dashboard Sections"
+        className="inline-flex w-full flex-wrap items-center gap-1.5 rounded-lg border border-white/10 bg-[#121216] p-1.5 sm:w-fit"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'profile'}
+          onClick={() => setActiveTab('profile')}
+          className={`inline-flex min-h-[42px] items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:text-sm cursor-pointer ${
+            activeTab === 'profile'
+              ? 'bg-[#D4AF37] text-[#09090B]'
+              : 'text-[#D6D3CD] hover:text-[#F5F3EE]'
+          }`}
+        >
+          <UserCheck className="h-4 w-4" aria-hidden="true" />
+          <span>My Profile</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'vehicles'}
+          onClick={() => setActiveTab('vehicles')}
+          className={`inline-flex min-h-[42px] items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:text-sm cursor-pointer ${
+            activeTab === 'vehicles'
+              ? 'bg-[#D4AF37] text-[#09090B]'
+              : 'text-[#D6D3CD] hover:text-[#F5F3EE]'
+          }`}
+        >
+          <Car className="h-4 w-4" aria-hidden="true" />
+          <span>My Vehicles ({vehicles.length})</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'requests'}
+          onClick={() => setActiveTab('requests')}
+          className={`inline-flex min-h-[42px] items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:text-sm cursor-pointer ${
+            activeTab === 'requests'
+              ? 'bg-[#D4AF37] text-[#09090B]'
+              : 'text-[#D6D3CD] hover:text-[#F5F3EE]'
+          }`}
+        >
+          <ClipboardList className="h-4 w-4" aria-hidden="true" />
+          <span>
+            Requests &amp; Bookings ({serviceRequests.length + appointmentRequests.length})
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'repairs'}
+          onClick={() => setActiveTab('repairs')}
+          className={`inline-flex min-h-[42px] items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:text-sm cursor-pointer ${
+            activeTab === 'repairs'
+              ? 'bg-[#D4AF37] text-[#09090B]'
+              : 'text-[#D6D3CD] hover:text-[#F5F3EE]'
+          }`}
+        >
+          <Wrench className="h-4 w-4" aria-hidden="true" />
+          <span>Repairs &amp; History ({repairJobs.length + serviceHistory.length})</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'security'}
+          onClick={() => setActiveTab('security')}
+          className={`inline-flex min-h-[42px] items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors sm:text-sm cursor-pointer ${
+            activeTab === 'security'
+              ? 'bg-[#D4AF37] text-[#09090B]'
+              : 'text-[#D6D3CD] hover:text-[#F5F3EE]'
+          }`}
+        >
+          <Lock className="h-4 w-4" aria-hidden="true" />
+          <span>Privacy &amp; Activity</span>
+        </button>
+      </div>
+
       {loadError && (
         <div
           role="alert"
@@ -298,87 +522,27 @@ export function CustomerPortal({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        {/* Profile Settings */}
-        <div className="rounded-lg border border-white/10 bg-[#121216] p-6 lg:col-span-5">
-          <div className="flex items-center gap-2.5 border-b border-white/10 pb-4">
-            <UserCheck className="h-5 w-5 text-[#D4AF37]" aria-hidden="true" />
-            <h3 className="font-display text-xl font-bold text-[#F5F3EE]">My Profile</h3>
-          </div>
+      {activeTab === 'profile' && (
+        <CustomerProfilePanel
+          token={token}
+          customer={customer}
+          onProfileSaved={handleProfileSaved}
+        />
+      )}
 
-          <form onSubmit={handleProfileSave} className="mt-5 space-y-4">
-            <div>
-              <label
-                htmlFor="portal-name"
-                className="block text-xs font-semibold tracking-wide text-[#D6D3CD] uppercase"
-              >
-                Full Name
-              </label>
-              <input
-                id="portal-name"
-                type="text"
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                className="mt-2 w-full rounded-md border border-white/15 bg-[#09090B] px-4 py-2.5 text-sm text-[#F5F3EE] focus:border-[#D4AF37] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="portal-address"
-                className="block text-xs font-semibold tracking-wide text-[#D6D3CD] uppercase"
-              >
-                Home Area / Address
-              </label>
-              <input
-                id="portal-address"
-                type="text"
-                placeholder="e.g. Lunyo, Entebbe"
-                value={editAddress}
-                onChange={(e) => setEditAddress(e.target.value)}
-                className="mt-2 w-full rounded-md border border-white/15 bg-[#09090B] px-4 py-2.5 text-sm text-[#F5F3EE] placeholder-[#6B675E] focus:border-[#D4AF37] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <p className="text-xs font-semibold tracking-wide text-[#A8A29E] uppercase">
-                Verified Ugandan Phone
-              </p>
-              <p className="mt-1 font-mono text-sm tabular-nums text-[#F5F3EE]">
-                {customer.phoneE164}
-              </p>
-            </div>
-
-            {profileError && (
-              <p role="alert" className="text-xs text-rose-400">
-                {profileError}
-              </p>
-            )}
-            {profileMessage && (
-              <p className="flex items-center gap-1.5 text-xs text-emerald-400">
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{profileMessage}</span>
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={profileSaving}
-              className="inline-flex min-h-[44px] w-full items-center justify-center rounded-md bg-[#D4AF37] px-5 py-2.5 text-sm font-semibold text-[#09090B] transition-colors hover:bg-[#E5C158] disabled:opacity-60 cursor-pointer"
-            >
-              {profileSaving ? 'Saving...' : 'Save Profile Changes'}
-            </button>
-          </form>
-        </div>
-
-        {/* My Vehicles */}
-        <div className="rounded-lg border border-white/10 bg-[#121216] p-6 lg:col-span-7">
+      {activeTab === 'vehicles' && (
+        <div className="rounded-lg border border-white/10 bg-[#121216] p-6 sm:p-7">
           <div className="flex items-center gap-2.5 border-b border-white/10 pb-4">
             <Car className="h-5 w-5 text-[#D4AF37]" aria-hidden="true" />
-            <h3 className="font-display text-xl font-bold text-[#F5F3EE]">My Vehicles</h3>
+            <h3 className="font-display text-xl font-bold text-[#F5F3EE]">
+              My Registered Vehicles
+            </h3>
           </div>
 
-          <form onSubmit={handleAddVehicle} className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-12">
+          <form
+            onSubmit={handleAddVehicle}
+            className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-12"
+          >
             <div className="sm:col-span-4">
               <label htmlFor="veh-plate" className="sr-only">
                 Number Plate
@@ -454,8 +618,8 @@ export function CustomerPortal({
               <p className="text-sm text-[#A8A29E]">Loading your vehicles...</p>
             ) : vehicles.length === 0 ? (
               <div className="rounded-md border border-dashed border-white/15 bg-[#0A0A0D] p-5 text-sm text-[#A8A29E]">
-                No vehicles registered yet. Add your car above so Lunyo Garage technicians can
-                link inspection notes directly to your private account.
+                No vehicles registered yet. Add your car above so Lunyo Garage technicians can link
+                inspection notes directly to your private account.
               </div>
             ) : (
               <ul className="divide-y divide-white/10 border-t border-white/10">
@@ -495,41 +659,337 @@ export function CustomerPortal({
             )}
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Repair History + FR-10 Privacy Verification */}
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        <div className="rounded-lg border border-white/10 bg-[#121216] p-6 lg:col-span-6">
-          <div className="flex items-center gap-2.5 border-b border-white/10 pb-4">
-            <Wrench className="h-5 w-5 text-[#D4AF37]" aria-hidden="true" />
-            <h3 className="font-display text-xl font-bold text-[#F5F3EE]">
-              My Repair History
-            </h3>
+      {activeTab === 'requests' && (
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+          {/* My Service Requests */}
+          <div className="rounded-lg border border-white/10 bg-[#121216] p-6 lg:col-span-6">
+            <div className="flex items-center gap-2.5 border-b border-white/10 pb-4">
+              <ClipboardList className="h-5 w-5 text-[#D4AF37]" aria-hidden="true" />
+              <h3 className="font-display text-xl font-bold text-[#F5F3EE]">
+                My Service Requests
+              </h3>
+            </div>
+
+            <form onSubmit={handleCreateServiceRequest} className="mt-5 space-y-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="sr-vehicle" className="sr-only">
+                    Vehicle
+                  </label>
+                  <select
+                    id="sr-vehicle"
+                    value={srVehicleId}
+                    onChange={(e) => setSrVehicleId(e.target.value)}
+                    className="w-full rounded-md border border-white/15 bg-[#09090B] px-3 py-2.5 text-sm text-[#F5F3EE] focus:border-[#D4AF37] focus:outline-none"
+                  >
+                    <option value="">General / Unlisted Vehicle</option>
+                    {vehicles.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.plate_number} · {v.make_model}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="sr-type" className="sr-only">
+                    Service Type
+                  </label>
+                  <input
+                    id="sr-type"
+                    type="text"
+                    placeholder="Service (e.g. Brake Service)"
+                    value={srServiceType}
+                    onChange={(e) => setSrServiceType(e.target.value)}
+                    className="w-full rounded-md border border-white/15 bg-[#09090B] px-3 py-2.5 text-sm text-[#F5F3EE] placeholder-[#6B675E] focus:border-[#D4AF37] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="sr-desc" className="sr-only">
+                  Description
+                </label>
+                <textarea
+                  id="sr-desc"
+                  rows={2}
+                  placeholder="Describe symptoms or requested maintenance..."
+                  value={srDescription}
+                  onChange={(e) => setSrDescription(e.target.value)}
+                  className="w-full rounded-md border border-white/15 bg-[#09090B] px-3 py-2.5 text-sm text-[#F5F3EE] placeholder-[#6B675E] focus:border-[#D4AF37] focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={srSaving}
+                className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-md bg-[#D4AF37] px-4 py-2.5 text-xs font-semibold text-[#09090B] transition-colors hover:bg-[#E5C158] cursor-pointer"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>{srSaving ? 'Submitting...' : 'Submit Service Request'}</span>
+              </button>
+            </form>
+
+            {srError && (
+              <p role="alert" className="mt-2.5 text-xs text-rose-400">
+                {srError}
+              </p>
+            )}
+
+            <div className="mt-5">
+              {serviceRequests.length === 0 ? (
+                <p className="text-sm text-[#A8A29E]">
+                  No service requests submitted under your account yet.
+                </p>
+              ) : (
+                <ul className="divide-y divide-white/10 border-t border-white/10">
+                  {serviceRequests.map((reqItem) => (
+                    <li
+                      key={reqItem.id}
+                      className="flex items-start justify-between gap-3 py-3 text-sm"
+                    >
+                      <div>
+                        <p className="font-semibold text-[#F5F3EE]">
+                          {reqItem.service_type} ·{' '}
+                          <span className="text-[#D4AF37]">{reqItem.status}</span>
+                        </p>
+                        {reqItem.vehicle_plate && (
+                          <p className="mt-0.5 font-mono text-xs text-[#A8A29E]">
+                            Vehicle: {reqItem.vehicle_plate}
+                          </p>
+                        )}
+                        <p className="mt-1 text-xs text-[#D6D3CD]">{reqItem.description}</p>
+                        <p className="mt-1 font-mono text-xs text-[#A8A29E]">
+                          {reqItem.created_at_eat_display}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveServiceRequest(reqItem.id)}
+                        aria-label={`Cancel service request ${reqItem.id}`}
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded text-[#A8A29E] transition-colors hover:bg-rose-500/10 hover:text-rose-400 cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
-          {serviceHistory.length === 0 ? (
-            <p className="mt-5 text-sm leading-relaxed text-[#A8A29E]">
-              Your service and repair orders will appear here once a job is logged at Lunyo Garage.
-              Only records assigned to your account ({customer.accountCode}) are accessible here.
-            </p>
-          ) : (
-            <ul className="mt-4 divide-y divide-white/10">
-              {serviceHistory.map((item) => (
-                <li key={item.id} className="py-3 text-sm">
-                  <p className="font-semibold text-[#F5F3EE]">
-                    {item.service_type} · <span className="text-[#D4AF37]">{item.status}</span>
-                  </p>
-                  <p className="mt-1 text-xs text-[#D6D3CD]">{item.summary}</p>
-                  <p className="mt-1 font-mono text-xs text-[#A8A29E]">
-                    {item.recorded_at_eat_display}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
 
-        <div className="rounded-lg border border-[#D4AF37]/25 bg-[#121216] p-6 lg:col-span-6">
-          <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-4">
+          {/* My Appointment Requests */}
+          <div className="rounded-lg border border-white/10 bg-[#121216] p-6 lg:col-span-6">
+            <div className="flex items-center gap-2.5 border-b border-white/10 pb-4">
+              <CalendarClock className="h-5 w-5 text-[#D4AF37]" aria-hidden="true" />
+              <h3 className="font-display text-xl font-bold text-[#F5F3EE]">
+                My Appointment Requests
+              </h3>
+            </div>
+
+            <form onSubmit={handleCreateAppointment} className="mt-5 space-y-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="sm:col-span-1">
+                  <label htmlFor="ap-date" className="sr-only">
+                    Preferred Date
+                  </label>
+                  <input
+                    id="ap-date"
+                    type="date"
+                    value={apDate}
+                    onChange={(e) => setApDate(e.target.value)}
+                    className="w-full rounded-md border border-white/15 bg-[#09090B] px-3 py-2.5 font-mono text-sm text-[#F5F3EE] focus:border-[#D4AF37] focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-1">
+                  <label htmlFor="ap-time" className="sr-only">
+                    Preferred Time
+                  </label>
+                  <input
+                    id="ap-time"
+                    type="text"
+                    placeholder="e.g. 09:00 EAT"
+                    value={apTime}
+                    onChange={(e) => setApTime(e.target.value)}
+                    className="w-full rounded-md border border-white/15 bg-[#09090B] px-3 py-2.5 text-sm text-[#F5F3EE] placeholder-[#6B675E] focus:border-[#D4AF37] focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-1">
+                  <label htmlFor="ap-vehicle" className="sr-only">
+                    Vehicle
+                  </label>
+                  <select
+                    id="ap-vehicle"
+                    value={apVehicleId}
+                    onChange={(e) => setApVehicleId(e.target.value)}
+                    className="w-full rounded-md border border-white/15 bg-[#09090B] px-3 py-2.5 text-sm text-[#F5F3EE] focus:border-[#D4AF37] focus:outline-none"
+                  >
+                    <option value="">Any Vehicle</option>
+                    {vehicles.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.plate_number}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="ap-reason" className="sr-only">
+                  Appointment Reason
+                </label>
+                <input
+                  id="ap-reason"
+                  type="text"
+                  placeholder="Reason (e.g. Full Engine Inspection)"
+                  value={apReason}
+                  onChange={(e) => setApReason(e.target.value)}
+                  className="w-full rounded-md border border-white/15 bg-[#09090B] px-3 py-2.5 text-sm text-[#F5F3EE] placeholder-[#6B675E] focus:border-[#D4AF37] focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={apSaving}
+                className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-md bg-[#D4AF37] px-4 py-2.5 text-xs font-semibold text-[#09090B] transition-colors hover:bg-[#E5C158] cursor-pointer"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>{apSaving ? 'Booking...' : 'Request Appointment'}</span>
+              </button>
+            </form>
+
+            {apError && (
+              <p role="alert" className="mt-2.5 text-xs text-rose-400">
+                {apError}
+              </p>
+            )}
+
+            <div className="mt-5">
+              {appointmentRequests.length === 0 ? (
+                <p className="text-sm text-[#A8A29E]">
+                  No appointment requests logged under your account yet.
+                </p>
+              ) : (
+                <ul className="divide-y divide-white/10 border-t border-white/10">
+                  {appointmentRequests.map((ap) => (
+                    <li
+                      key={ap.id}
+                      className="flex items-start justify-between gap-3 py-3 text-sm"
+                    >
+                      <div>
+                        <p className="font-semibold text-[#F5F3EE]">
+                          <span className="font-mono">{ap.preferred_date}</span> ·{' '}
+                          <span>{ap.preferred_time}</span> ·{' '}
+                          <span className="text-[#D4AF37]">{ap.status}</span>
+                        </p>
+                        {ap.vehicle_plate && (
+                          <p className="mt-0.5 font-mono text-xs text-[#A8A29E]">
+                            Vehicle: {ap.vehicle_plate}
+                          </p>
+                        )}
+                        <p className="mt-1 text-xs text-[#D6D3CD]">{ap.reason}</p>
+                        <p className="mt-1 font-mono text-xs text-[#A8A29E]">
+                          {ap.created_at_eat_display}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveAppointment(ap.id)}
+                        aria-label={`Cancel appointment ${ap.id}`}
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded text-[#A8A29E] transition-colors hover:bg-rose-500/10 hover:text-rose-400 cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'repairs' && (
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+          {/* Repair Jobs */}
+          <div className="rounded-lg border border-white/10 bg-[#121216] p-6 lg:col-span-6">
+            <div className="flex items-center gap-2.5 border-b border-white/10 pb-4">
+              <Wrench className="h-5 w-5 text-[#D4AF37]" aria-hidden="true" />
+              <h3 className="font-display text-xl font-bold text-[#F5F3EE]">
+                My Repair &amp; Job Records
+              </h3>
+            </div>
+            {repairJobs.length === 0 ? (
+              <p className="mt-5 text-sm leading-relaxed text-[#A8A29E]">
+                Active workshop jobs assigned to your vehicles will appear here. Only repair jobs
+                owned by {customer.accountCode} are accessible from your session.
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-white/10">
+                {repairJobs.map((job) => (
+                  <li key={job.id} className="py-3 text-sm">
+                    <p className="font-semibold text-[#F5F3EE]">
+                      <span className="font-mono text-[#D4AF37]">{job.job_code}</span> · {job.title}{' '}
+                      · <span className="text-[#D4AF37]">{job.status}</span>
+                    </p>
+                    {job.vehicle_plate && (
+                      <p className="mt-0.5 font-mono text-xs text-[#A8A29E]">
+                        Vehicle: {job.vehicle_plate}
+                      </p>
+                    )}
+                    {job.diagnosis_notes && (
+                      <p className="mt-1 text-xs text-[#D6D3CD]">{job.diagnosis_notes}</p>
+                    )}
+                    <p className="mt-1 font-mono text-xs text-[#A8A29E]">
+                      {job.updated_at_eat_display}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* Completed Service History */}
+          <div className="rounded-lg border border-white/10 bg-[#121216] p-6 lg:col-span-6">
+            <div className="flex items-center gap-2.5 border-b border-white/10 pb-4">
+              <ClipboardList className="h-5 w-5 text-[#D4AF37]" aria-hidden="true" />
+              <h3 className="font-display text-xl font-bold text-[#F5F3EE]">
+                My Service History
+              </h3>
+            </div>
+            {serviceHistory.length === 0 ? (
+              <p className="mt-5 text-sm leading-relaxed text-[#A8A29E]">
+                Completed inspection and repair logs for your vehicles will appear here once
+                recorded at Lunyo Garage.
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-white/10">
+                {serviceHistory.map((item) => (
+                  <li key={item.id} className="py-3 text-sm">
+                    <p className="font-semibold text-[#F5F3EE]">
+                      {item.service_type} · <span className="text-[#D4AF37]">{item.status}</span>
+                    </p>
+                    {item.vehicle_plate && (
+                      <p className="mt-0.5 font-mono text-xs text-[#A8A29E]">
+                        Vehicle: {item.vehicle_plate}
+                      </p>
+                    )}
+                    <p className="mt-1 text-xs text-[#D6D3CD]">{item.summary}</p>
+                    <p className="mt-1 font-mono text-xs text-[#A8A29E]">
+                      {item.recorded_at_eat_display}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'security' && (
+        <div className="rounded-lg border border-[#D4AF37]/25 bg-[#121216] p-6 sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
             <div className="flex items-center gap-2.5">
               <Lock className="h-5 w-5 text-[#D4AF37]" aria-hidden="true" />
               <h3 className="font-display text-xl font-bold text-[#F5F3EE]">
@@ -540,21 +1000,22 @@ export function CustomerPortal({
               type="button"
               onClick={handleVerifyPrivacyGuard}
               disabled={privacyChecking}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded border border-[#D4AF37]/40 px-3 py-1.5 text-xs font-semibold text-[#D4AF37] transition-colors hover:bg-[#D4AF37]/10 cursor-pointer"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded border border-[#D4AF37]/40 px-4 py-2 text-xs font-semibold text-[#D4AF37] transition-colors hover:bg-[#D4AF37]/10 cursor-pointer"
             >
               <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{privacyChecking ? 'Testing...' : 'Verify Account Lock'}</span>
             </button>
           </div>
 
-          <p className="mt-4 text-xs leading-relaxed text-[#A8A29E]">
-            Every request to view or edit customer data is verified on the server against your
-            signed-in account ID (#{customer.id}). Trying to request another customer&apos;s ID is
-            blocked with HTTP 403 Forbidden.
+          <p className="mt-4 text-sm leading-relaxed text-[#A8A29E]">
+            Every request to view or edit customer data, vehicles, service requests, appointments,
+            repair jobs, or service history is verified on the server against your signed-in account
+            ID (#{customer.id}). Trying to view or edit another customer&apos;s ID is blocked with
+            HTTP 403 Forbidden.
           </p>
 
           {privacyCheckResult && (
-            <div className="mt-3 flex items-start gap-2 rounded-md border border-[#D4AF37]/30 bg-[#0A0A0D] p-3 text-xs text-[#F5F3EE]">
+            <div className="mt-4 flex items-start gap-2.5 rounded-md border border-[#D4AF37]/30 bg-[#0A0A0D] p-4 text-xs text-[#F5F3EE]">
               <ShieldCheck
                 className="mt-0.5 h-4 w-4 shrink-0 text-[#D4AF37]"
                 aria-hidden="true"
@@ -568,15 +1029,15 @@ export function CustomerPortal({
             </div>
           )}
 
-          <div className="mt-5">
+          <div className="mt-6">
             <h4 className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
               Recent Account Activity (EAT)
             </h4>
-            <ul className="mt-2.5 max-h-48 space-y-2 overflow-y-auto pr-1 text-xs">
+            <ul className="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1 text-xs">
               {auditLogs.map((log) => (
                 <li
                   key={log.id}
-                  className="rounded border border-white/10 bg-[#0A0A0D] px-3 py-2"
+                  className="rounded border border-white/10 bg-[#0A0A0D] px-3.5 py-2.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono font-semibold text-[#F5F3EE]">{log.action}</span>
@@ -590,7 +1051,7 @@ export function CustomerPortal({
             </ul>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

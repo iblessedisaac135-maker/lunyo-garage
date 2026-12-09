@@ -1,6 +1,6 @@
 import {
   evaluatePasswordStrength,
-  normalizeUgandaPhone,
+  normalizePhone,
   validateEmailAddress,
   validateFullName,
   validateHomeArea,
@@ -73,7 +73,7 @@ export function validateRegistrationRequest(
     fieldErrors.full_name = nameCheck.error;
   }
 
-  const phoneCheck = normalizeUgandaPhone(
+  const phoneCheck = normalizePhone(
     typeof rawBody.phone === 'string' ? rawBody.phone : '',
   );
   if (!phoneCheck.valid && phoneCheck.error) {
@@ -151,7 +151,7 @@ export function validateLoginRequest(rawBody: unknown): ValidationOutcome<Saniti
   let identifierValue = '';
 
   if (!identifierRaw) {
-    fieldErrors.identifier = 'Enter your Ugandan phone number or email address.';
+    fieldErrors.identifier = 'Enter your phone number or email address.';
   } else if (identifierRaw.includes('@')) {
     const emailCheck = validateEmailAddress(identifierRaw);
     if (!emailCheck.valid && emailCheck.error) {
@@ -161,10 +161,10 @@ export function validateLoginRequest(rawBody: unknown): ValidationOutcome<Saniti
       identifierValue = emailCheck.sanitized;
     }
   } else {
-    const phoneCheck = normalizeUgandaPhone(identifierRaw);
+    const phoneCheck = normalizePhone(identifierRaw);
     if (!phoneCheck.valid || !phoneCheck.e164) {
       fieldErrors.identifier =
-        'Enter a valid Ugandan phone number (e.g. 0772123456) or email address.';
+        'Enter a valid phone number (e.g. 0772123456 or +447700900123) or email address.';
     } else {
       identifierType = 'phone';
       identifierValue = phoneCheck.e164;
@@ -197,6 +197,8 @@ export function validateLoginRequest(rawBody: unknown): ValidationOutcome<Saniti
 
 export interface SanitizedProfileUpdatePayload {
   fullName: string;
+  phoneE164: string;
+  email: string;
   homeArea: string | null;
 }
 
@@ -215,7 +217,7 @@ export function validateProfileUpdateRequest(
   if (forbidden.length > 0) {
     return {
       valid: false,
-      message: 'Protected account attributes cannot be modified.',
+      message: 'System-locked fields (Customer ID, Role, Status) cannot be edited.',
       fieldErrors: {},
     };
   }
@@ -228,15 +230,29 @@ export function validateProfileUpdateRequest(
     fieldErrors.full_name = nameCheck.error;
   }
 
+  const phoneCheck = normalizePhone(
+    typeof rawBody.phone === 'string' ? rawBody.phone : '',
+  );
+  if (!phoneCheck.valid && phoneCheck.error) {
+    fieldErrors.phone = phoneCheck.error;
+  }
+
+  const emailCheck = validateEmailAddress(
+    typeof rawBody.email === 'string' ? rawBody.email : '',
+  );
+  if (!emailCheck.valid && emailCheck.error) {
+    fieldErrors.email = emailCheck.error;
+  }
+
   const addressCheck = validateHomeArea(rawBody.address);
   if (!addressCheck.valid && addressCheck.error) {
     fieldErrors.address = addressCheck.error;
   }
 
-  if (Object.keys(fieldErrors).length > 0) {
+  if (Object.keys(fieldErrors).length > 0 || !phoneCheck.e164) {
     return {
       valid: false,
-      message: 'Please correct the highlighted fields.',
+      message: 'Please correct the highlighted fields before saving.',
       fieldErrors,
     };
   }
@@ -245,6 +261,8 @@ export function validateProfileUpdateRequest(
     valid: true,
     data: {
       fullName: nameCheck.sanitized,
+      phoneE164: phoneCheck.e164,
+      email: emailCheck.sanitized,
       homeArea: addressCheck.sanitized,
     },
   };
@@ -335,6 +353,168 @@ export function validateVehicleRequest(
       makeModel: makeModelRaw,
       vehicleYear: parsedYear,
       notes: parsedNotes,
+    },
+  };
+}
+
+export interface SanitizedServiceRequestPayload {
+  vehicleId: number | null;
+  serviceType: string;
+  description: string;
+}
+
+export function validateServiceRequestPayload(
+  rawBody: unknown,
+): ValidationOutcome<SanitizedServiceRequestPayload> {
+  if (!assertPlainObject(rawBody)) {
+    return {
+      valid: false,
+      message: 'Invalid service request payload.',
+      fieldErrors: {},
+    };
+  }
+
+  const forbidden = hasForbiddenKeys(rawBody);
+  if (forbidden.length > 0) {
+    return {
+      valid: false,
+      message: 'Ownership and workflow status fields cannot be supplied manually.',
+      fieldErrors: {},
+    };
+  }
+
+  const fieldErrors: Record<string, string> = {};
+
+  let vehicleId: number | null = null;
+  if (rawBody.vehicle_id !== undefined && rawBody.vehicle_id !== null && rawBody.vehicle_id !== '') {
+    const parsed = Number(rawBody.vehicle_id);
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+      fieldErrors.vehicle_id = 'Select a valid vehicle from your account.';
+    } else {
+      vehicleId = parsed;
+    }
+  }
+
+  const serviceType =
+    typeof rawBody.service_type === 'string'
+      ? rawBody.service_type.trim().replace(/\s+/g, ' ')
+      : '';
+  if (!serviceType) {
+    fieldErrors.service_type = 'Service type is required (e.g. Engine Diagnostics).';
+  } else if (serviceType.length < 2 || serviceType.length > 100) {
+    fieldErrors.service_type = 'Service type must be between 2 and 100 characters.';
+  }
+
+  const description =
+    typeof rawBody.description === 'string'
+      ? rawBody.description.trim().replace(/\s+/g, ' ')
+      : '';
+  if (!description) {
+    fieldErrors.description = 'Describe the vehicle issue or requested work.';
+  } else if (description.length < 5 || description.length > 1000) {
+    fieldErrors.description = 'Description must be between 5 and 1000 characters.';
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return {
+      valid: false,
+      message: 'Please correct the service request details.',
+      fieldErrors,
+    };
+  }
+
+  return {
+    valid: true,
+    data: {
+      vehicleId,
+      serviceType,
+      description,
+    },
+  };
+}
+
+export interface SanitizedAppointmentRequestPayload {
+  vehicleId: number | null;
+  preferredDate: string;
+  preferredTime: string;
+  reason: string;
+}
+
+export function validateAppointmentRequestPayload(
+  rawBody: unknown,
+): ValidationOutcome<SanitizedAppointmentRequestPayload> {
+  if (!assertPlainObject(rawBody)) {
+    return {
+      valid: false,
+      message: 'Invalid appointment request payload.',
+      fieldErrors: {},
+    };
+  }
+
+  const forbidden = hasForbiddenKeys(rawBody);
+  if (forbidden.length > 0) {
+    return {
+      valid: false,
+      message: 'Ownership and workflow status fields cannot be supplied manually.',
+      fieldErrors: {},
+    };
+  }
+
+  const fieldErrors: Record<string, string> = {};
+
+  let vehicleId: number | null = null;
+  if (rawBody.vehicle_id !== undefined && rawBody.vehicle_id !== null && rawBody.vehicle_id !== '') {
+    const parsed = Number(rawBody.vehicle_id);
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+      fieldErrors.vehicle_id = 'Select a valid vehicle from your account.';
+    } else {
+      vehicleId = parsed;
+    }
+  }
+
+  const preferredDate =
+    typeof rawBody.preferred_date === 'string' ? rawBody.preferred_date.trim() : '';
+  if (!preferredDate) {
+    fieldErrors.preferred_date = 'Preferred appointment date is required.';
+  } else if (!/^\d{4}-\d{2}-\d{2}$/.test(preferredDate)) {
+    fieldErrors.preferred_date = 'Use YYYY-MM-DD date format (e.g. 2026-04-20).';
+  }
+
+  const preferredTime =
+    typeof rawBody.preferred_time === 'string'
+      ? rawBody.preferred_time.trim().replace(/\s+/g, ' ')
+      : '';
+  if (!preferredTime) {
+    fieldErrors.preferred_time = 'Preferred time slot is required (e.g. 09:00 EAT).';
+  } else if (preferredTime.length < 2 || preferredTime.length > 40) {
+    fieldErrors.preferred_time = 'Preferred time must be between 2 and 40 characters.';
+  }
+
+  const reason =
+    typeof rawBody.reason === 'string'
+      ? rawBody.reason.trim().replace(/\s+/g, ' ')
+      : '';
+  if (!reason) {
+    fieldErrors.reason = 'Reason for appointment is required.';
+  } else if (reason.length < 3 || reason.length > 500) {
+    fieldErrors.reason = 'Reason must be between 3 and 500 characters.';
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return {
+      valid: false,
+      message: 'Please correct the appointment details.',
+      fieldErrors,
+    };
+  }
+
+  return {
+    valid: true,
+    data: {
+      vehicleId,
+      preferredDate,
+      preferredTime,
+      reason,
     },
   };
 }

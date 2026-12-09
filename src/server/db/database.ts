@@ -23,6 +23,22 @@ export function getDatabase(): DatabaseSync {
   const schemaSql = fs.readFileSync(SCHEMA_FILE, 'utf8');
   db.exec(schemaSql);
 
+  const userCols = db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
+  if (!userCols.some((col) => col.name === 'updated_at_eat_display')) {
+    db.exec("ALTER TABLE users ADD COLUMN updated_at_eat_display TEXT NOT NULL DEFAULT ''");
+    db.exec(
+      "UPDATE users SET updated_at_eat_display = created_at_eat_display WHERE updated_at_eat_display = ''",
+    );
+  }
+
+  const custCols = db.prepare('PRAGMA table_info(customers)').all() as Array<{ name: string }>;
+  if (!custCols.some((col) => col.name === 'updated_at_eat_display')) {
+    db.exec("ALTER TABLE customers ADD COLUMN updated_at_eat_display TEXT NOT NULL DEFAULT ''");
+    db.exec(
+      "UPDATE customers SET updated_at_eat_display = created_at_eat_display WHERE updated_at_eat_display = ''",
+    );
+  }
+
   dbInstance = db;
   return db;
 }

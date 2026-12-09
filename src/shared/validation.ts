@@ -2,25 +2,28 @@ export interface PhoneNormalizationResult {
   valid: boolean;
   e164: string | null;
   localDisplay: string | null;
+  kind?: 'ugandan' | 'international';
   error?: string;
 }
 
 /**
- * Normalizes Ugandan mobile phone formats into canonical E.164 (+2567XXXXXXXX).
- * Handles:
+ * Normalizes both Ugandan phone formats (local 07XX/03XX/04XX and +256...)
+ * and international E.164 numbers (+CC... or 00CC...) into canonical E.164.
+ *
+ * Examples:
  * - 0772123456       -> +256772123456
  * - +256772123456    -> +256772123456
- * - 256772123456     -> +256772123456
  * - +2560772123456   -> +256772123456
- * - 772123456        -> +256772123456
+ * - +254712345678    -> +254712345678
+ * - 00447700900123   -> +447700900123
  */
-export function normalizeUgandaPhone(rawInput: string): PhoneNormalizationResult {
+export function normalizePhone(rawInput: string): PhoneNormalizationResult {
   if (typeof rawInput !== 'string') {
     return {
       valid: false,
       e164: null,
       localDisplay: null,
-      error: 'Please enter your Ugandan phone number (e.g. 0772123456 or +256772123456).',
+      error: 'Enter a valid Ugandan (e.g. 0772123456) or international phone number (e.g. +447700900123).',
     };
   }
 
@@ -35,55 +38,91 @@ export function normalizeUgandaPhone(rawInput: string): PhoneNormalizationResult
   }
 
   // Strip spaces, hyphens, dots, parentheses; preserve optional leading '+'
-  const compact = trimmed.replace(/[\s\-().]/g, '');
+  let compact = trimmed.replace(/[\s\-().]/g, '');
   if (!/^\+?\d+$/.test(compact)) {
     return {
       valid: false,
       e164: null,
       localDisplay: null,
-      error: 'Phone number can only contain digits and an optional +256 prefix.',
+      error: 'Phone number can only contain digits and an optional leading + country code.',
     };
   }
 
-  let subscriberDigits = '';
+  // Convert international dialing prefix 00 -> +
+  if (compact.startsWith('00') && compact.length > 4) {
+    compact = `+${compact.slice(2)}`;
+  }
 
+  // Check Ugandan formats first so 07XXXXXXXX and +2567XXXXXXXX always map identically
+  let ugandaSubscriber: string | null = null;
   if (compact.startsWith('+2560') && compact.length === 14) {
-    subscriberDigits = compact.slice(5);
+    ugandaSubscriber = compact.slice(5);
   } else if (compact.startsWith('+256') && compact.length === 13) {
-    subscriberDigits = compact.slice(4);
+    ugandaSubscriber = compact.slice(4);
   } else if (compact.startsWith('2560') && compact.length === 13) {
-    subscriberDigits = compact.slice(4);
+    ugandaSubscriber = compact.slice(4);
   } else if (compact.startsWith('256') && compact.length === 12) {
-    subscriberDigits = compact.slice(3);
+    ugandaSubscriber = compact.slice(3);
   } else if (compact.startsWith('0') && compact.length === 10) {
-    subscriberDigits = compact.slice(1);
+    ugandaSubscriber = compact.slice(1);
   } else if (compact.length === 9 && compact.startsWith('7')) {
-    subscriberDigits = compact;
-  } else {
+    ugandaSubscriber = compact;
+  }
+
+  if (ugandaSubscriber !== null) {
+    if (/^[2347]\d{8}$/.test(ugandaSubscriber)) {
+      return {
+        valid: true,
+        e164: `+256${ugandaSubscriber}`,
+        localDisplay: `0${ugandaSubscriber}`,
+        kind: 'ugandan',
+      };
+    }
     return {
       valid: false,
       e164: null,
       localDisplay: null,
-      error: 'Enter a valid 10-digit Ugandan mobile number (e.g. 0772123456 or +256772123456).',
+      error: 'Ugandan numbers must be 10 digits locally (e.g. 0772123456) or +256 followed by 9 digits.',
     };
   }
 
-  // Uganda mobile subscriber numbers begin with 7 followed by 8 digits
-  if (!/^7\d{8}$/.test(subscriberDigits)) {
+  // Reject incomplete +256 or 256 Ugandan numbers rather than misclassifying
+  if (compact.startsWith('+256') || compact.startsWith('256')) {
     return {
       valid: false,
       e164: null,
       localDisplay: null,
-      error: 'Ugandan mobile numbers must start with 07X or +256 7X (e.g. 0772123456).',
+      error: 'Ugandan numbers must have 9 digits after +256 (e.g. +256772123456).',
+    };
+  }
+
+  // International E.164 format (+[country code 1-9][6..14 remaining digits], total 7..15 digits)
+  if (compact.startsWith('+')) {
+    if (/^\+[1-9]\d{6,14}$/.test(compact)) {
+      return {
+        valid: true,
+        e164: compact,
+        localDisplay: compact,
+        kind: 'international',
+      };
+    }
+    return {
+      valid: false,
+      e164: null,
+      localDisplay: null,
+      error: 'International phone numbers must use E.164 format with 7 to 15 digits (e.g. +447700900123).',
     };
   }
 
   return {
-    valid: true,
-    e164: `+256${subscriberDigits}`,
-    localDisplay: `0${subscriberDigits}`,
+    valid: false,
+    e164: null,
+    localDisplay: null,
+    error: 'Enter a valid Ugandan number (e.g. 0772123456) or an international number starting with + (e.g. +254712345678).',
   };
 }
+
+export const normalizeUgandaPhone = normalizePhone;
 
 export interface PasswordRuleState {
   minLength: boolean;

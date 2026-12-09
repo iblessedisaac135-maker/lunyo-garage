@@ -42,8 +42,8 @@ export function RegisterPage() {
                     Private Customer Registration
                   </h2>
                   <p className="mt-3 text-sm leading-relaxed text-[#D6D3CD]">
-                    Sign up once to keep your vehicles and service history organized under your own
-                    verified Ugandan phone number and email address.
+                    Sign up once to keep your vehicles, service requests, appointments, and repair
+                    history organized under your own verified phone number and email address.
                   </p>
 
                   <ul className="mt-6 space-y-5 border-t border-white/10 pt-6 text-sm">
@@ -54,12 +54,13 @@ export function RegisterPage() {
                       />
                       <div>
                         <p className="font-semibold text-[#F5F3EE]">
-                          Automatic Ugandan Phone Matching
+                          Ugandan &amp; International Phone Matching
                         </p>
                         <p className="mt-0.5 text-xs leading-relaxed text-[#A8A29E]">
-                          Whether you enter <span className="font-mono">0772123456</span> or{' '}
-                          <span className="font-mono">+256772123456</span>, both resolve to one
-                          account to prevent duplicate registrations.
+                          Whether you enter <span className="font-mono">0772123456</span>,{' '}
+                          <span className="font-mono">+256772123456</span>, or an international
+                          number like <span className="font-mono">+447700900123</span>, formats
+                          normalize to one account to prevent duplicates.
                         </p>
                       </div>
                     </li>

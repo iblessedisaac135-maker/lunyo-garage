@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import {
   evaluatePasswordStrength,
-  normalizeUgandaPhone,
+  normalizePhone,
   validateEmailAddress,
   validateFullName,
   validateHomeArea,
@@ -29,6 +29,7 @@ export interface CustomerAccount {
   createdAtEatIso: string;
   createdAtEatDisplay: string;
   updatedAtEatIso?: string;
+  updatedAtEatDisplay?: string;
 }
 
 interface CustomerSignUpFormProps {
@@ -79,7 +80,7 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
   const [loginBannerError, setLoginBannerError] = useState<string | null>(null);
   const [loginSubmitting, setLoginSubmitting] = useState(false);
 
-  const phonePreview = useMemo(() => normalizeUgandaPhone(fields.phone), [fields.phone]);
+  const phonePreview = useMemo(() => normalizePhone(fields.phone), [fields.phone]);
   const passwordStrength = useMemo(
     () => evaluatePasswordStrength(fields.password),
     [fields.password],
@@ -207,7 +208,7 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
 
     const nextErrors: Record<string, string> = {};
     if (!loginIdentifier.trim()) {
-      nextErrors.identifier = 'Enter your Ugandan phone number or email address.';
+      nextErrors.identifier = 'Enter your phone number or email address.';
     }
     if (!loginPassword) {
       nextErrors.password = 'Enter your password.';
@@ -245,6 +246,10 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
 
       if (data?.token && data?.customer) {
         onAuthenticated(data.token, data.customer, false);
+      } else if (data?.user && !data?.customer) {
+        setLoginBannerError(
+          'Staff and administrator accounts cannot access the public customer portal.',
+        );
       }
     } catch {
       setLoginBannerError('Unable to reach the Lunyo Garage server. Please try again.');
@@ -311,7 +316,7 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
             <dd className="mt-1 font-medium text-[#F5F3EE]">{customer.fullName}</dd>
           </div>
           <div>
-            <dt className="text-xs text-[#A8A29E]">Normalized Ugandan Phone</dt>
+            <dt className="text-xs text-[#A8A29E]">Registered Phone Number</dt>
             <dd className="mt-1 font-mono tabular-nums text-[#F5F3EE]">{customer.phoneE164}</dd>
           </div>
           <div className="sm:col-span-2">
@@ -443,7 +448,7 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
                 htmlFor="reg-phone"
                 className="block text-xs font-semibold tracking-wide text-[#D6D3CD] uppercase"
               >
-                Ugandan Phone Number <span className="text-[#D4AF37]">*</span>
+                Phone Number (Ugandan or International) <span className="text-[#D4AF37]">*</span>
               </label>
               <input
                 id="reg-phone"
@@ -451,7 +456,7 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
                 type="tel"
                 inputMode="tel"
                 autoComplete="tel"
-                placeholder="0772123456 or +256772123456"
+                placeholder="0772123456 or +447700900123"
                 value={fields.phone}
                 onChange={(e) => handleFieldChange('phone', e.target.value)}
                 onBlur={() => handleFieldBlur('phone')}
@@ -479,7 +484,7 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
                 </p>
               ) : (
                 <p id="hint-phone" className="mt-1.5 text-xs text-[#A8A29E]">
-                  Formats 07XX... and +2567XX... map to the same account.
+                  Accepts Ugandan (07XX / +256) and international (+...) phone numbers.
                 </p>
               )}
             </div>
@@ -713,6 +718,20 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
               <span>{submitting ? 'Saving to Database...' : 'Create Customer Account'}</span>
             </button>
 
+            <p className="mt-4 text-center text-xs text-[#D6D3CD]">
+              Already have an account?{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setFormBannerError(null);
+                }}
+                className="font-semibold text-[#D4AF37] underline-offset-4 hover:underline cursor-pointer"
+              >
+                Sign in
+              </button>
+            </p>
+
             <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-[#A8A29E]">
               <Lock className="h-3.5 w-3.5 text-[#D4AF37]" aria-hidden="true" />
               <span>
@@ -729,7 +748,7 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
               Customer Sign In
             </h2>
             <p className="mt-1.5 text-sm text-[#A8A29E]">
-              Sign in with your Ugandan phone number or email address to access your private records.
+              Sign in with your phone number or email address to access your private records.
             </p>
           </div>
 
@@ -754,7 +773,7 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
               id="login-identifier"
               type="text"
               autoComplete="username"
-              placeholder="0772123456 or name@example.com"
+              placeholder="0772123456, +447700900123, or name@example.com"
               value={loginIdentifier}
               onChange={(e) => {
                 setLoginIdentifier(e.target.value);
@@ -829,6 +848,20 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
             <Lock className="h-4 w-4" aria-hidden="true" />
             <span>{loginSubmitting ? 'Verifying...' : 'Sign In to My Account'}</span>
           </button>
+
+          <p className="text-center text-xs text-[#D6D3CD]">
+            Need a customer account?{' '}
+            <button
+              type="button"
+              onClick={() => {
+                setMode('register');
+                setLoginBannerError(null);
+              }}
+              className="font-semibold text-[#D4AF37] underline-offset-4 hover:underline cursor-pointer"
+            >
+              Create account
+            </button>
+          </p>
         </form>
       )}
     </div>

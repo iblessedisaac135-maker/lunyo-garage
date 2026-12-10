@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import { isDatabaseConfigured, queryOne } from '../db/database.ts';
 import {
   forgotPassword,
   getCurrentSession,
@@ -84,6 +85,37 @@ export function createApiRouter() {
     res.setHeader('Expires', '0');
     next();
   });
+
+  // Safe health & database readiness check (never exposes connection strings or secrets)
+  router.get(
+    '/health',
+    asyncHandler(async (_req: Request, res: Response) => {
+      if (!isDatabaseConfigured()) {
+        res.status(503).json({
+          ok: false,
+          service: 'Entebbe Central Garage API',
+          database: 'not_configured',
+        });
+        return;
+      }
+
+      try {
+        await queryOne<{ ok: number }>('SELECT 1 AS ok');
+        res.status(200).json({
+          ok: true,
+          service: 'Entebbe Central Garage API',
+          database: 'connected',
+        });
+      } catch (error) {
+        console.error('Database health check failed:', error);
+        res.status(503).json({
+          ok: false,
+          service: 'Entebbe Central Garage API',
+          database: 'unreachable',
+        });
+      }
+    }),
+  );
 
   // Public registration, login, password reset & token-based email change confirmation endpoints
   router.post('/auth/register', rateLimitAuth(25, 60_000), asyncHandler(registerCustomer));

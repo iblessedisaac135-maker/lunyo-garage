@@ -35,9 +35,13 @@ export function createApiApp() {
   // Global JSON error handler for async routes & missing DB configuration
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof DatabaseNotConfiguredError) {
+      console.error(
+        'DatabaseNotConfiguredError: No PostgreSQL connection string found (checked @netlify/database NETLIFY_DB_URL, DATABASE_URL, NETLIFY_DATABASE_URL, POSTGRES_URL).',
+      );
       res.status(503).json({
+        code: 'DATABASE_NOT_CONFIGURED',
         error:
-          'Entebbe Central Garage database is not connected yet. Please enable Netlify DB or configure DATABASE_URL in your environment settings.',
+          'Online customer accounts are temporarily unavailable while our database connection is being finalized. Please try again in a few minutes or call Entebbe Central Garage directly.',
       });
       return;
     }

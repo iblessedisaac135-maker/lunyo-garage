@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getConnectionString as getNetlifyDatabaseUrl } from '@netlify/database';
 import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
 
 function resolveCurrentDir(): string {
@@ -23,7 +24,7 @@ function resolveCurrentDir(): string {
 
 export class DatabaseNotConfiguredError extends Error {
   constructor(
-    message = 'PostgreSQL database is not configured yet. Please enable Netlify DB or set DATABASE_URL in your environment variables.',
+    message = 'PostgreSQL database is not configured yet. Please enable Netlify Database or set DATABASE_URL / NETLIFY_DB_URL in your environment variables.',
   ) {
     super(message);
     this.name = 'DatabaseNotConfiguredError';
@@ -34,17 +35,81 @@ let poolInstance: Pool | null = null;
 let schemaInitPromise: Promise<void> | null = null;
 let customTestPool: Pool | null = null;
 
-function resolveConnectionString(): string | null {
-  const raw =
-    process.env.DATABASE_URL?.trim() ||
-    process.env.NETLIFY_DB_URL?.trim() ||
-    process.env.NETLIFY_DATABASE_URL?.trim() ||
-    process.env.NETLIFY_DATABASE_URL_UNPOOLED?.trim() ||
-    '';
-  if (!raw || raw === 'MY_DATABASE_URL') {
+const CANDIDATE_DB_ENV_KEYS = [
+  'NETLIFY_DB_URL',
+  'DATABASE_URL',
+  'NETLIFY_DATABASE_URL',
+  'NETLIFY_DB_URL_UNPOOLED',
+  'NETLIFY_DATABASE_URL_UNPOOLED',
+  'POSTGRES_URL',
+  'POSTGRES_PRISMA_URL',
+  'POSTGRESQL_URL',
+  'NEON_DATABASE_URL',
+  'DATABASE_PRIVATE_URL',
+  'PG_URL',
+] as const;
+
+function sanitizeConnectionString(raw: string | undefined | null): string | null {
+  if (!raw) return null;
+  let cleaned = raw.trim();
+  if (!cleaned || cleaned === 'MY_DATABASE_URL') {
     return null;
   }
-  return raw;
+
+  // Handle accidental copy-paste of `psql 'postgresql://...'` from Neon / Supabase dashboards
+  if (/^psql\s+/i.test(cleaned)) {
+    cleaned = cleaned.replace(/^psql\s+/i, '').trim();
+  }
+
+  if (
+    (cleaned.startsWith("'") && cleaned.endsWith("'")) ||
+    (cleaned.startsWith('"') && cleaned.endsWith('"'))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+
+  if (!cleaned || cleaned === 'MY_DATABASE_URL') {
+    return null;
+  }
+
+  return cleaned;
+}
+
+function readNetlifyRuntimeEnv(key: string): string | undefined {
+  try {
+    const netlifyGlobal = (
+      globalThis as { Netlify?: { env?: { get?: (name: string) => string | undefined } } }
+    ).Netlify;
+    const value = netlifyGlobal?.env?.get?.(key);
+    return typeof value === 'string' ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function resolveConnectionString(): string | null {
+  try {
+    const netlifyDbUrl = sanitizeConnectionString(getNetlifyDatabaseUrl());
+    if (netlifyDbUrl) {
+      return netlifyDbUrl;
+    }
+  } catch {
+    // @netlify/database throws MissingDatabaseConnectionError when NETLIFY_DB_URL is not set
+  }
+
+  for (const key of CANDIDATE_DB_ENV_KEYS) {
+    const fromRuntime = sanitizeConnectionString(readNetlifyRuntimeEnv(key));
+    if (fromRuntime) {
+      return fromRuntime;
+    }
+
+    const fromProcess = sanitizeConnectionString(process.env[key]);
+    if (fromProcess) {
+      return fromProcess;
+    }
+  }
+
+  return null;
 }
 
 function resolveSslOption(connectionString: string): false | { rejectUnauthorized: boolean } {

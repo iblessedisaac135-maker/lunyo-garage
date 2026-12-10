@@ -93,7 +93,7 @@ export async function dispatchPasswordResetNotification(
   // Development / Local Terminal Verification Fallback (never exposed in HTTP responses)
   const border = '====================================================================';
   console.log(`\n${border}`);
-  console.log('LUNYO GARAGE MANAGEMENT SYSTEM (LGMS) — PASSWORD RESET INSTRUCTIONS');
+  console.log('ENTEBBE CENTRAL GARAGE MANAGEMENT SYSTEM (ECGMS) — PASSWORD RESET INSTRUCTIONS');
   console.log(border);
   console.log(`Customer     : ${payload.fullName}${payload.accountCode ? ` (${payload.accountCode})` : ''}`);
   console.log(`Channel      : ${payload.channel === 'phone' ? 'SMS (Uganda)' : 'Email'}`);

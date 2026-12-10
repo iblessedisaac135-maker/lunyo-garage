@@ -22,6 +22,7 @@ export interface AuthNotice {
 
 interface AuthContextValue {
   session: AuthSession | null;
+  sessionRestoring: boolean;
   isAuthenticated: boolean;
   intendedRoute: PageRoute | null;
   authNotice: AuthNotice | null;
@@ -39,13 +40,48 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { currentRoute, navigate } = useNavigation();
 
-  // Bearer token lives strictly in React memory (never persisted in localStorage/sessionStorage)
+  // Session can hold an optional short-lived token in memory and relies on the server HttpOnly cookie across page refreshes
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [sessionRestoring, setSessionRestoring] = useState<boolean>(true);
   const [intendedRoute, setIntendedRoute] = useState<PageRoute | null>(null);
   const [authNotice, setAuthNotice] = useState<AuthNotice | null>(null);
 
   const sessionRef = useRef<AuthSession | null>(null);
   sessionRef.current = session;
+
+  // Restore active HttpOnly cookie session on initial load / direct page refresh
+  useEffect(() => {
+    let active = true;
+
+    async function restoreSession() {
+      try {
+        const response = await fetch('/api/auth/session', {
+          method: 'GET',
+          credentials: 'include',
+        });
+
+        if (!active) return;
+
+        if (response.ok) {
+          const data = await response.json().catch(() => ({}));
+          if (data?.authenticated && data?.customer) {
+            setSession({ token: '', customer: data.customer });
+          }
+        }
+      } catch {
+        // Ignore network interruption on initial passive session probe
+      } finally {
+        if (active) {
+          setSessionRestoring(false);
+        }
+      }
+    }
+
+    restoreSession();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const clearAuthNotice = useCallback(() => {
     setAuthNotice(null);
@@ -54,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const establishSession = useCallback(
     (token: string, customer: CustomerAccount) => {
       setSession({ token, customer });
+      setSessionRestoring(false);
       setAuthNotice(null);
       const destination =
         intendedRoute &&
@@ -95,17 +132,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       '/login',
     );
 
-    if (activeToken) {
-      try {
-        await fetch('/api/auth/logout', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${activeToken}`,
-          },
-        });
-      } catch {
-        // Client credentials are already cleared; ignore network errors on logout
-      }
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+        headers: activeToken
+          ? {
+              Authorization: `Bearer ${activeToken}`,
+            }
+          : undefined,
+      });
+    } catch {
+      // Client credentials are already cleared; ignore network errors on logout
     }
   }, [clearLocalCredentials]);
 
@@ -129,8 +167,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  // Route protection guard: block unauthenticated access to /dashboard & handle Back button
+  // Route protection guard: waits for HttpOnly session check before redirecting /dashboard
   useEffect(() => {
+    if (sessionRestoring) return;
+
     if (currentRoute === '/dashboard' && !session) {
       setIntendedRoute('/dashboard');
       setAuthNotice({
@@ -141,7 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } else if (currentRoute === '/login' && session) {
       navigate('/dashboard', { replace: true });
     }
-  }, [currentRoute, navigate, session]);
+  }, [currentRoute, navigate, session, sessionRestoring]);
 
   // Prevent browser back-forward cache (bfcache) from showing stale protected UI after sign-out
   useEffect(() => {
@@ -165,6 +205,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         session,
+        sessionRestoring,
         isAuthenticated: Boolean(session),
         intendedRoute,
         authNotice,

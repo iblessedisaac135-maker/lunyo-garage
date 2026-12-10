@@ -24,7 +24,7 @@ import { ServicesPage } from './pages/ServicesPage';
 
 function AppContent() {
   const { currentRoute, navigate } = useNavigation();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, sessionRestoring } = useAuth();
   const [preselectedService, setPreselectedService] = useState('');
   const [inspectedItem, setInspectedItem] = useState<GalleryItem | null>(null);
   const [mapModalOpen, setMapModalOpen] = useState(false);
@@ -60,6 +60,13 @@ function AppContent() {
       case '/reset-password':
         return <ResetPasswordPage />;
       case '/dashboard':
+        if (sessionRestoring) {
+          return (
+            <div className="flex min-h-[60vh] items-center justify-center bg-[#09090B] px-4 text-sm text-[#D6D3CD]">
+              Verifying your session...
+            </div>
+          );
+        }
         return isAuthenticated ? <DashboardPage /> : <LoginPage />;
       case '/':
       default:

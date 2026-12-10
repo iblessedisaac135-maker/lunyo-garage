@@ -99,7 +99,7 @@ export function ForgotPasswordPage() {
       );
     } catch {
       setBannerError(
-        'Could not reach the Lunyo Garage server. Please check your connection and try again.',
+        'Could not reach the Entebbe Central Garage server. Please check your connection and try again.',
       );
     } finally {
       setSubmitting(false);
@@ -109,7 +109,7 @@ export function ForgotPasswordPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Lunyo Garage · Account Recovery"
+        eyebrow="Entebbe Central Garage · Account Recovery"
         title="Forgot Password"
         description="Request a secure, single-use password reset link or code using your registered email address or Ugandan phone number."
         currentPageLabel="Forgot Password"
@@ -128,7 +128,8 @@ export function ForgotPasswordPage() {
                   Safe Password Recovery
                 </h2>
                 <p className="mt-3 text-sm leading-relaxed text-[#D6D3CD]">
-                  Every password reset request at Lunyo Garage is rate-limited, time-bound in East
+                  Every password reset request at Entebbe Central Garage is rate-limited,
+                  time-bound in East
                   Africa Time (EAT), and logged without exposing customer account existence.
                 </p>
 
@@ -188,7 +189,9 @@ export function ForgotPasswordPage() {
                     aria-hidden="true"
                   />
                   <div className="text-xs leading-relaxed text-[#A8A29E]">
-                    <p className="text-sm font-semibold text-[#F5F3EE]">Lunyo Garage Support</p>
+                    <p className="text-sm font-semibold text-[#F5F3EE]">
+                      Entebbe Central Garage Support
+                    </p>
                     <p className="mt-1">{GARAGE_INFO.verifiedLocation}</p>
                     <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 font-mono">
                       <a

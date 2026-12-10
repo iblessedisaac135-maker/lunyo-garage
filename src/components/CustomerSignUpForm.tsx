@@ -151,6 +151,7 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
     try {
       const response = await fetch('/api/auth/register', {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
         },
@@ -164,7 +165,7 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
         }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         if (data?.fieldErrors && typeof data.fieldErrors === 'object') {
@@ -187,7 +188,7 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
       }
     } catch {
       setFormBannerError(
-        'Could not reach the Lunyo Garage server. Please check your connection and try again.',
+        'Could not reach the Entebbe Central Garage server. Please check your connection and try again.',
       );
     } finally {
       setSubmitting(false);
@@ -230,8 +231,8 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
               Account Created Successfully
             </h2>
             <p className="mt-1.5 text-sm text-[#D6D3CD]">
-              Your Lunyo Garage customer profile is securely saved and locked to your private
-              account.
+              Your Entebbe Central Garage customer profile is securely saved and locked to your
+              private account.
             </p>
           </div>
         </div>
@@ -325,7 +326,7 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
               Create Customer Account
             </h2>
             <p className="mt-1.5 text-sm text-[#A8A29E]">
-              Register once for private vehicle and repair tracking at Lunyo Garage.
+              Register once for private vehicle and repair tracking at Entebbe Central Garage.
             </p>
           </div>
 

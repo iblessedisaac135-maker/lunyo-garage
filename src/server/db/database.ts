@@ -1,61 +1,203 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const DB_FILE = path.join(DATA_DIR, 'lunyo_garage.db');
-const SCHEMA_FILE = path.resolve(process.cwd(), 'database', 'schema.sql');
-
-let dbInstance: DatabaseSync | null = null;
-
-export function getDatabase(): DatabaseSync {
-  if (dbInstance) {
-    return dbInstance;
+export class DatabaseNotConfiguredError extends Error {
+  constructor(
+    message = 'PostgreSQL database is not configured yet. Please enable Netlify DB or set DATABASE_URL in your environment variables.',
+  ) {
+    super(message);
+    this.name = 'DatabaseNotConfiguredError';
   }
-
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-
-  const db = new DatabaseSync(DB_FILE);
-  db.exec('PRAGMA foreign_keys = ON;');
-  db.exec('PRAGMA journal_mode = WAL;');
-  db.exec('PRAGMA busy_timeout = 5000;');
-
-  const schemaSql = fs.readFileSync(SCHEMA_FILE, 'utf8');
-  db.exec(schemaSql);
-
-  const userCols = db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
-  if (!userCols.some((col) => col.name === 'updated_at_eat_display')) {
-    db.exec("ALTER TABLE users ADD COLUMN updated_at_eat_display TEXT NOT NULL DEFAULT ''");
-    db.exec(
-      "UPDATE users SET updated_at_eat_display = created_at_eat_display WHERE updated_at_eat_display = ''",
-    );
-  }
-
-  const custCols = db.prepare('PRAGMA table_info(customers)').all() as Array<{ name: string }>;
-  if (!custCols.some((col) => col.name === 'updated_at_eat_display')) {
-    db.exec("ALTER TABLE customers ADD COLUMN updated_at_eat_display TEXT NOT NULL DEFAULT ''");
-    db.exec(
-      "UPDATE customers SET updated_at_eat_display = created_at_eat_display WHERE updated_at_eat_display = ''",
-    );
-  }
-
-  dbInstance = db;
-  return db;
 }
 
-export function runInTransaction<T>(fn: (db: DatabaseSync) => T): T {
-  const db = getDatabase();
-  db.exec('BEGIN IMMEDIATE;');
+let poolInstance: Pool | null = null;
+let schemaInitPromise: Promise<void> | null = null;
+let customTestPool: Pool | null = null;
+
+function resolveConnectionString(): string | null {
+  const raw =
+    process.env.DATABASE_URL?.trim() ||
+    process.env.NETLIFY_DB_URL?.trim() ||
+    process.env.NETLIFY_DATABASE_URL?.trim() ||
+    process.env.NETLIFY_DATABASE_URL_UNPOOLED?.trim() ||
+    '';
+  if (!raw || raw === 'MY_DATABASE_URL') {
+    return null;
+  }
+  return raw;
+}
+
+function resolveSslOption(connectionString: string): false | { rejectUnauthorized: boolean } {
   try {
-    const result = fn(db);
-    db.exec('COMMIT;');
+    const parsed = new URL(connectionString);
+    const sslMode = parsed.searchParams.get('sslmode')?.toLowerCase();
+    const host = parsed.hostname.toLowerCase();
+
+    if (sslMode === 'disable') {
+      return false;
+    }
+    if (host === 'localhost' || host === '127.0.0.1' || host === '::1') {
+      return sslMode === 'require' ? { rejectUnauthorized: true } : false;
+    }
+    if (sslMode === 'no-verify') {
+      return { rejectUnauthorized: false };
+    }
+    return { rejectUnauthorized: true };
+  } catch {
+    return { rejectUnauthorized: true };
+  }
+}
+
+function resolveSchemaSqlPath(): string {
+  const candidates = [
+    path.resolve(process.cwd(), 'database', 'schema.postgres.sql'),
+    path.resolve(import.meta.dirname, '..', '..', '..', 'database', 'schema.postgres.sql'),
+    '/var/task/database/schema.postgres.sql',
+  ];
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
+  throw new Error('Could not locate database/schema.postgres.sql');
+}
+
+export function isDatabaseConfigured(): boolean {
+  return customTestPool !== null || resolveConnectionString() !== null;
+}
+
+export function getPool(): Pool {
+  if (customTestPool) {
+    return customTestPool;
+  }
+
+  if (poolInstance) {
+    return poolInstance;
+  }
+
+  const connectionString = resolveConnectionString();
+  if (!connectionString) {
+    throw new DatabaseNotConfiguredError();
+  }
+
+  const pool = new Pool({
+    connectionString,
+    ssl: resolveSslOption(connectionString),
+    max: 5,
+    idleTimeoutMillis: 10_000,
+    connectionTimeoutMillis: 12_000,
+  });
+
+  pool.on('error', (err) => {
+    console.error('Unexpected PostgreSQL pool error:', err);
+  });
+
+  poolInstance = pool;
+  return pool;
+}
+
+export async function ensureDatabaseSchema(): Promise<void> {
+  if (schemaInitPromise) {
+    return schemaInitPromise;
+  }
+
+  schemaInitPromise = (async () => {
+    let client: PoolClient | null = null;
+    try {
+      const pool = getPool();
+      const schemaSql = fs.readFileSync(resolveSchemaSqlPath(), 'utf8');
+      client = await pool.connect();
+
+      await client.query('BEGIN');
+      // Advisory lock prevents race conditions when concurrent serverless cold starts run DDL
+      await client.query('SELECT pg_advisory_xact_lock(74829103)');
+      await client.query(schemaSql);
+      await client.query('COMMIT');
+    } catch (error) {
+      if (client) {
+        try {
+          await client.query('ROLLBACK');
+        } catch {
+          // Ignore rollback failure if transaction already aborted
+        }
+      }
+      schemaInitPromise = null;
+      throw error;
+    } finally {
+      client?.release();
+    }
+  })();
+
+  return schemaInitPromise;
+}
+
+export async function query<T extends QueryResultRow = QueryResultRow>(
+  sql: string,
+  params: unknown[] = [],
+): Promise<QueryResult<T>> {
+  await ensureDatabaseSchema();
+  const pool = getPool();
+  return pool.query<T>(sql, params);
+}
+
+export async function queryOne<T extends QueryResultRow = QueryResultRow>(
+  sql: string,
+  params: unknown[] = [],
+): Promise<T | null> {
+  const result = await query<T>(sql, params);
+  return result.rows[0] ?? null;
+}
+
+export async function runInTransaction<T>(
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  await ensureDatabaseSchema();
+  const pool = getPool();
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
     return result;
   } catch (error) {
     try {
-      db.exec('ROLLBACK;');
+      await client.query('ROLLBACK');
     } catch {
       // Ignore rollback errors if transaction already aborted
     }
     throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export function isUniqueViolation(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = (error as { code?: unknown }).code;
+  if (code === '23505') return true;
+  const msg = error instanceof Error ? error.message : '';
+  return msg.includes('duplicate key value violates unique constraint');
+}
+
+export function setDatabasePoolForTesting(
+  pool: Pool | null,
+  options?: { resetSchemaInit?: boolean },
+): void {
+  customTestPool = pool;
+  if (options?.resetSchemaInit !== false) {
+    schemaInitPromise = null;
+  }
+}
+
+export async function closeDatabasePool(): Promise<void> {
+  if (poolInstance) {
+    const toClose = poolInstance;
+    poolInstance = null;
+    schemaInitPromise = null;
+    await toClose.end();
   }
 }

@@ -1,6 +1,12 @@
 import net from 'node:net';
-import type { Request, Response } from 'express';
-import { getDatabase, runInTransaction } from '../db/database.ts';
+import type { NextFunction, Request, Response } from 'express';
+import {
+  DatabaseNotConfiguredError,
+  isUniqueViolation,
+  query,
+  queryOne,
+  runInTransaction,
+} from '../db/database.ts';
 import type { AuthenticatedRequest } from '../middleware/ownershipGuard.ts';
 import { getNowEat } from '../utils/eatTime.ts';
 import {
@@ -8,6 +14,7 @@ import {
   hashSessionToken,
   verifyPassword,
 } from '../utils/password.ts';
+import { extractClientIp } from '../utils/sessionCookie.ts';
 import {
   validateAppointmentRequestPayload,
   validateEmailChangeRequestPayload,
@@ -17,7 +24,7 @@ import {
 } from '../validators/customerValidator.ts';
 
 interface CustomerProfileRow {
-  id: number;
+  id: string | number;
   account_code: string;
   full_name: string;
   phone_e164: string;
@@ -54,6 +61,25 @@ const PRIVILEGED_BODY_KEYS = new Set([
   'email_verified',
   'emailVerified',
 ]);
+
+function mapVehicleRow(row: Record<string, unknown>) {
+  return {
+    ...row,
+    id: Number(row.id),
+    customer_id: Number(row.customer_id),
+    vehicle_year: row.vehicle_year !== null && row.vehicle_year !== undefined ? Number(row.vehicle_year) : null,
+  };
+}
+
+function mapChildCustomerRecord(row: Record<string, unknown>) {
+  return {
+    ...row,
+    id: Number(row.id),
+    customer_id: Number(row.customer_id),
+    vehicle_id:
+      row.vehicle_id !== null && row.vehicle_id !== undefined ? Number(row.vehicle_id) : null,
+  };
+}
 
 function isPrivateOrLocalHostname(hostname: string): boolean {
   const lower = hostname.toLowerCase();
@@ -97,17 +123,17 @@ function getConfiguredEmailWebhook(): URL | null {
   }
 }
 
-function verifyOwnedVehicleId(
+async function verifyOwnedVehicleId(
   customerId: number,
   userId: number,
   vehicleId: number,
-  ipAddress: string | undefined,
+  ipAddress: string,
   res: Response,
-): boolean {
-  const db = getDatabase();
-  const vehicle = db
-    .prepare('SELECT id, customer_id FROM vehicles WHERE id = ? LIMIT 1')
-    .get(vehicleId) as { id: number; customer_id: number } | undefined;
+): Promise<boolean> {
+  const vehicle = await queryOne<{ id: string | number; customer_id: string | number }>(
+    'SELECT id, customer_id FROM vehicles WHERE id = $1 LIMIT 1',
+    [vehicleId],
+  );
 
   if (!vehicle) {
     res.status(404).json({
@@ -117,9 +143,10 @@ function verifyOwnedVehicleId(
     return false;
   }
 
-  if (vehicle.customer_id !== customerId) {
+  const ownerCustomerId = Number(vehicle.customer_id);
+  if (ownerCustomerId !== customerId) {
     const nowEat = getNowEat();
-    db.prepare(
+    await query(
       `INSERT INTO audit_logs (
         actor_user_id,
         target_customer_id,
@@ -128,15 +155,16 @@ function verifyOwnedVehicleId(
         ip_address,
         occurred_at_eat_iso,
         occurred_at_eat_display
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      userId,
-      vehicle.customer_id,
-      'ACCESS_DENIED_VEHICLE_REFERENCE',
-      `Blocked attempt by customer #${customerId} to attach vehicle #${vehicleId} belonging to customer #${vehicle.customer_id}.`,
-      ipAddress || null,
-      nowEat.iso,
-      nowEat.display,
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        userId,
+        ownerCustomerId,
+        'ACCESS_DENIED_VEHICLE_REFERENCE',
+        `Blocked attempt by customer #${customerId} to attach vehicle #${vehicleId} belonging to customer #${ownerCustomerId}.`,
+        ipAddress || null,
+        nowEat.iso,
+        nowEat.display,
+      ],
     );
 
     res.status(403).json({
@@ -149,12 +177,15 @@ function verifyOwnedVehicleId(
   return true;
 }
 
-export function getCustomerPortalData(req: AuthenticatedRequest, res: Response) {
+export async function getCustomerPortalData(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const customerId = req.authUser!.customerId!;
-  const db = getDatabase();
 
-  const profile = db
-    .prepare(
+  try {
+    const profile = await queryOne<CustomerProfileRow>(
       `SELECT
         c.id,
         c.account_code,
@@ -170,312 +201,205 @@ export function getCustomerPortalData(req: AuthenticatedRequest, res: Response) 
         c.updated_at_eat_display
       FROM customers c
       INNER JOIN users u ON u.id = c.user_id
-      WHERE c.id = ?
+      WHERE c.id = $1
       LIMIT 1`,
-    )
-    .get(customerId) as CustomerProfileRow | undefined;
-
-  if (!profile) {
-    res.status(404).json({ error: 'Customer profile not found.' });
-    return;
-  }
-
-  const pendingEmailChange = db
-    .prepare(
-      `SELECT
-        pending_email,
-        created_at_eat_display,
-        expires_at_ms
-      FROM email_change_requests
-      WHERE customer_id = ?
-        AND verified_at_eat_iso IS NULL
-        AND expires_at_ms > ?
-      ORDER BY id DESC
-      LIMIT 1`,
-    )
-    .get(customerId, Date.now()) as
-    | { pending_email: string; created_at_eat_display: string; expires_at_ms: number }
-    | undefined;
-
-  const vehicles = db
-    .prepare(
-      `SELECT
-        id,
-        customer_id,
-        plate_number,
-        make_model,
-        vehicle_year,
-        notes,
-        created_at_eat_iso,
-        created_at_eat_display
-      FROM vehicles
-      WHERE customer_id = ?
-      ORDER BY id DESC`,
-    )
-    .all(customerId);
-
-  const serviceRequests = db
-    .prepare(
-      `SELECT
-        sr.id,
-        sr.customer_id,
-        sr.vehicle_id,
-        v.plate_number AS vehicle_plate,
-        sr.service_type,
-        sr.description,
-        sr.status,
-        sr.created_at_eat_iso,
-        sr.created_at_eat_display
-      FROM service_requests sr
-      LEFT JOIN vehicles v ON v.id = sr.vehicle_id AND v.customer_id = sr.customer_id
-      WHERE sr.customer_id = ?
-      ORDER BY sr.id DESC`,
-    )
-    .all(customerId);
-
-  const appointmentRequests = db
-    .prepare(
-      `SELECT
-        ar.id,
-        ar.customer_id,
-        ar.vehicle_id,
-        v.plate_number AS vehicle_plate,
-        ar.preferred_date,
-        ar.preferred_time,
-        ar.reason,
-        ar.status,
-        ar.created_at_eat_iso,
-        ar.created_at_eat_display
-      FROM appointment_requests ar
-      LEFT JOIN vehicles v ON v.id = ar.vehicle_id AND v.customer_id = ar.customer_id
-      WHERE ar.customer_id = ?
-      ORDER BY ar.id DESC`,
-    )
-    .all(customerId);
-
-  const repairJobs = db
-    .prepare(
-      `SELECT
-        rj.id,
-        rj.customer_id,
-        rj.vehicle_id,
-        v.plate_number AS vehicle_plate,
-        rj.job_code,
-        rj.title,
-        rj.diagnosis_notes,
-        rj.status,
-        rj.updated_at_eat_iso,
-        rj.updated_at_eat_display
-      FROM repair_jobs rj
-      LEFT JOIN vehicles v ON v.id = rj.vehicle_id AND v.customer_id = rj.customer_id
-      WHERE rj.customer_id = ?
-      ORDER BY rj.id DESC`,
-    )
-    .all(customerId);
-
-  const serviceHistory = db
-    .prepare(
-      `SELECT
-        sh.id,
-        sh.customer_id,
-        sh.vehicle_id,
-        v.plate_number AS vehicle_plate,
-        sh.service_type,
-        sh.status,
-        sh.summary,
-        sh.recorded_at_eat_iso,
-        sh.recorded_at_eat_display
-      FROM service_history sh
-      LEFT JOIN vehicles v ON v.id = sh.vehicle_id AND v.customer_id = sh.customer_id
-      WHERE sh.customer_id = ?
-      ORDER BY sh.id DESC`,
-    )
-    .all(customerId);
-
-  const auditLogs = db
-    .prepare(
-      `SELECT
-        id,
-        action,
-        details,
-        occurred_at_eat_iso,
-        occurred_at_eat_display
-      FROM audit_logs
-      WHERE target_customer_id = ?
-      ORDER BY id DESC
-      LIMIT 15`,
-    )
-    .all(customerId);
-
-  res.status(200).json({
-    customer: {
-      id: profile.id,
-      accountCode: profile.account_code,
-      fullName: profile.full_name,
-      phoneE164: profile.phone_e164,
-      email: profile.email,
-      homeArea: profile.home_area,
-      role: profile.role,
-      status: profile.status,
-      createdAtEatIso: profile.created_at_eat_iso,
-      createdAtEatDisplay: profile.created_at_eat_display,
-      updatedAtEatIso: profile.updated_at_eat_iso,
-      updatedAtEatDisplay: profile.updated_at_eat_display || profile.created_at_eat_display,
-    },
-    emailVerificationConfigured: Boolean(getConfiguredEmailWebhook()),
-    pendingEmailChange: pendingEmailChange
-      ? {
-          pendingEmail: pendingEmailChange.pending_email,
-          requestedAtEatDisplay: pendingEmailChange.created_at_eat_display,
-          expiresAtMs: pendingEmailChange.expires_at_ms,
-        }
-      : null,
-    vehicles,
-    serviceRequests,
-    appointmentRequests,
-    repairJobs,
-    serviceHistory,
-    auditLogs,
-  });
-}
-
-export function updateCustomerProfile(req: AuthenticatedRequest, res: Response) {
-  const customerId = req.authUser!.customerId!;
-  const userId = req.authUser!.userId;
-  const db = getDatabase();
-
-  if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) {
-    const attemptedPrivilegedKeys = Object.keys(req.body as Record<string, unknown>).filter((key) =>
-      PRIVILEGED_BODY_KEYS.has(key),
+      [customerId],
     );
-    if (attemptedPrivilegedKeys.length > 0) {
-      const nowEat = getNowEat();
-      db.prepare(
-        `INSERT INTO audit_logs (
-          actor_user_id,
-          target_customer_id,
-          action,
-          details,
-          ip_address,
-          occurred_at_eat_iso,
-          occurred_at_eat_display
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        userId,
-        customerId,
-        'PROFILE_FORBIDDEN_FIELD_ATTEMPT',
-        `Blocked attempt to modify protected system fields (${attemptedPrivilegedKeys.join(', ')}) on customer #${customerId}.`,
-        req.ip || null,
-        nowEat.iso,
-        nowEat.display,
-      );
 
-      res.status(403).json({
-        error:
-          'Protected account fields (Customer ID, Role, Permissions, Status) cannot be edited.',
-      });
+    if (!profile) {
+      res.status(404).json({ error: 'Customer profile not found.' });
       return;
     }
-  }
 
-  const validation = validateProfileUpdateRequest(req.body);
-  if (validation.valid === false) {
-    res.status(400).json({
-      error: validation.message,
-      fieldErrors: validation.fieldErrors,
-    });
-    return;
-  }
+    const [
+      pendingEmailRes,
+      vehiclesRes,
+      serviceRequestsRes,
+      appointmentsRes,
+      repairJobsRes,
+      serviceHistoryRes,
+      auditLogsRes,
+    ] = await Promise.all([
+      query<{
+        pending_email: string;
+        created_at_eat_display: string;
+        expires_at_ms: string | number;
+      }>(
+        `SELECT
+          pending_email,
+          created_at_eat_display,
+          expires_at_ms
+        FROM email_change_requests
+        WHERE customer_id = $1
+          AND verified_at_eat_iso IS NULL
+          AND expires_at_ms > $2
+        ORDER BY id DESC
+        LIMIT 1`,
+        [customerId, Date.now()],
+      ),
+      query<Record<string, unknown>>(
+        `SELECT
+          id,
+          customer_id,
+          plate_number,
+          make_model,
+          vehicle_year,
+          notes,
+          created_at_eat_iso,
+          created_at_eat_display
+        FROM vehicles
+        WHERE customer_id = $1
+        ORDER BY id DESC`,
+        [customerId],
+      ),
+      query<Record<string, unknown>>(
+        `SELECT
+          sr.id,
+          sr.customer_id,
+          sr.vehicle_id,
+          v.plate_number AS vehicle_plate,
+          sr.service_type,
+          sr.description,
+          sr.status,
+          sr.created_at_eat_iso,
+          sr.created_at_eat_display
+        FROM service_requests sr
+        LEFT JOIN vehicles v ON v.id = sr.vehicle_id AND v.customer_id = sr.customer_id
+        WHERE sr.customer_id = $1
+        ORDER BY sr.id DESC`,
+        [customerId],
+      ),
+      query<Record<string, unknown>>(
+        `SELECT
+          ar.id,
+          ar.customer_id,
+          ar.vehicle_id,
+          v.plate_number AS vehicle_plate,
+          ar.preferred_date,
+          ar.preferred_time,
+          ar.reason,
+          ar.status,
+          ar.created_at_eat_iso,
+          ar.created_at_eat_display
+        FROM appointment_requests ar
+        LEFT JOIN vehicles v ON v.id = ar.vehicle_id AND v.customer_id = ar.customer_id
+        WHERE ar.customer_id = $1
+        ORDER BY ar.id DESC`,
+        [customerId],
+      ),
+      query<Record<string, unknown>>(
+        `SELECT
+          rj.id,
+          rj.customer_id,
+          rj.vehicle_id,
+          v.plate_number AS vehicle_plate,
+          rj.job_code,
+          rj.title,
+          rj.diagnosis_notes,
+          rj.status,
+          rj.updated_at_eat_iso,
+          rj.updated_at_eat_display
+        FROM repair_jobs rj
+        LEFT JOIN vehicles v ON v.id = rj.vehicle_id AND v.customer_id = rj.customer_id
+        WHERE rj.customer_id = $1
+        ORDER BY rj.id DESC`,
+        [customerId],
+      ),
+      query<Record<string, unknown>>(
+        `SELECT
+          sh.id,
+          sh.customer_id,
+          sh.vehicle_id,
+          v.plate_number AS vehicle_plate,
+          sh.service_type,
+          sh.status,
+          sh.summary,
+          sh.recorded_at_eat_iso,
+          sh.recorded_at_eat_display
+        FROM service_history sh
+        LEFT JOIN vehicles v ON v.id = sh.vehicle_id AND v.customer_id = sh.customer_id
+        WHERE sh.customer_id = $1
+        ORDER BY sh.id DESC`,
+        [customerId],
+      ),
+      query<{
+        id: string | number;
+        action: string;
+        details: string;
+        occurred_at_eat_iso: string;
+        occurred_at_eat_display: string;
+      }>(
+        `SELECT
+          id,
+          action,
+          details,
+          occurred_at_eat_iso,
+          occurred_at_eat_display
+        FROM audit_logs
+        WHERE target_customer_id = $1
+        ORDER BY id DESC
+        LIMIT 15`,
+        [customerId],
+      ),
+    ]);
 
-  const { fullName, phoneE164, submittedEmail, homeArea } = validation.data;
+    const pendingEmailChange = pendingEmailRes.rows[0];
 
-  // Enforce FR-08 rule: Do not change the authenticated login identity merely by updating a normal profile field
-  const currentUserRow = db
-    .prepare('SELECT email, role, status FROM users WHERE id = ? LIMIT 1')
-    .get(userId) as { email: string; role: string; status: string } | undefined;
-
-  if (!currentUserRow) {
-    res.status(404).json({ error: 'Authenticated account not found.' });
-    return;
-  }
-
-  if (submittedEmail !== null && submittedEmail !== currentUserRow.email) {
-    const nowEat = getNowEat();
-    db.prepare(
-      `INSERT INTO audit_logs (
-        actor_user_id,
-        target_customer_id,
-        action,
-        details,
-        ip_address,
-        occurred_at_eat_iso,
-        occurred_at_eat_display
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      userId,
-      customerId,
-      'EMAIL_DIRECT_MUTATION_BLOCKED',
-      `Blocked direct email modification attempt via regular profile PATCH on customer #${customerId}.`,
-      req.ip || null,
-      nowEat.iso,
-      nowEat.display,
-    );
-
-    res.status(403).json({
-      error:
-        'Your sign-in email cannot be changed directly as a regular profile field. Use the verified email-change workflow.',
-      fieldErrors: {
-        email:
-          'Sign-in email requires identity confirmation and verification. Use the Change Sign-In Email section.',
+    res.status(200).json({
+      customer: {
+        id: Number(profile.id),
+        accountCode: profile.account_code,
+        fullName: profile.full_name,
+        phoneE164: profile.phone_e164,
+        email: profile.email,
+        homeArea: profile.home_area,
+        role: profile.role,
+        status: profile.status,
+        createdAtEatIso: profile.created_at_eat_iso,
+        createdAtEatDisplay: profile.created_at_eat_display,
+        updatedAtEatIso: profile.updated_at_eat_iso,
+        updatedAtEatDisplay: profile.updated_at_eat_display || profile.created_at_eat_display,
       },
+      emailVerificationConfigured: Boolean(getConfiguredEmailWebhook()),
+      pendingEmailChange: pendingEmailChange
+        ? {
+            pendingEmail: pendingEmailChange.pending_email,
+            requestedAtEatDisplay: pendingEmailChange.created_at_eat_display,
+            expiresAtMs: Number(pendingEmailChange.expires_at_ms),
+          }
+        : null,
+      vehicles: vehiclesRes.rows.map(mapVehicleRow),
+      serviceRequests: serviceRequestsRes.rows.map(mapChildCustomerRecord),
+      appointmentRequests: appointmentsRes.rows.map(mapChildCustomerRecord),
+      repairJobs: repairJobsRes.rows.map(mapChildCustomerRecord),
+      serviceHistory: serviceHistoryRes.rows.map(mapChildCustomerRecord),
+      auditLogs: auditLogsRes.rows.map((log) => ({
+        ...log,
+        id: Number(log.id),
+      })),
     });
-    return;
+  } catch (error) {
+    next(error);
   }
+}
 
-  // Ensure the updated phone number is not already registered to ANOTHER user
-  const phoneConflict = db
-    .prepare('SELECT id FROM users WHERE phone_e164 = ? AND id != ? LIMIT 1')
-    .get(phoneE164, userId) as { id: number } | undefined;
-
-  if (phoneConflict) {
-    res.status(409).json({
-      error: 'Phone number is already registered to another customer.',
-      fieldErrors: {
-        phone: 'This phone number is already registered to another customer account.',
-      },
-    });
-    return;
-  }
-
-  const nowEat = getNowEat();
+export async function updateCustomerProfile(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  const customerId = req.authUser!.customerId!;
+  const userId = req.authUser!.userId;
+  const clientIp = extractClientIp(req);
 
   try {
-    const updated = runInTransaction((txDb) => {
-      txDb
-        .prepare(
-          `UPDATE users
-           SET full_name = ?,
-               phone_e164 = ?,
-               updated_at_eat_iso = ?,
-               updated_at_eat_display = ?
-           WHERE id = ?`,
-        )
-        .run(fullName, phoneE164, nowEat.iso, nowEat.display, userId);
-
-      txDb
-        .prepare(
-          `UPDATE customers
-           SET full_name = ?,
-               phone_e164 = ?,
-               home_area = ?,
-               updated_at_eat_iso = ?,
-               updated_at_eat_display = ?
-           WHERE id = ?`,
-        )
-        .run(fullName, phoneE164, homeArea, nowEat.iso, nowEat.display, customerId);
-
-      txDb
-        .prepare(
+    if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) {
+      const attemptedPrivilegedKeys = Object.keys(req.body as Record<string, unknown>).filter(
+        (key) => PRIVILEGED_BODY_KEYS.has(key),
+      );
+      if (attemptedPrivilegedKeys.length > 0) {
+        const nowEat = getNowEat();
+        await query(
           `INSERT INTO audit_logs (
             actor_user_id,
             target_customer_id,
@@ -484,46 +408,170 @@ export function updateCustomerProfile(req: AuthenticatedRequest, res: Response) 
             ip_address,
             occurred_at_eat_iso,
             occurred_at_eat_display
-          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            userId,
+            customerId,
+            'PROFILE_FORBIDDEN_FIELD_ATTEMPT',
+            `Blocked attempt to modify protected system fields (${attemptedPrivilegedKeys.join(', ')}) on customer #${customerId}.`,
+            clientIp,
+            nowEat.iso,
+            nowEat.display,
+          ],
+        );
+
+        res.status(403).json({
+          error:
+            'Protected account fields (Customer ID, Role, Permissions, Status) cannot be edited.',
+        });
+        return;
+      }
+    }
+
+    const validation = validateProfileUpdateRequest(req.body);
+    if (validation.valid === false) {
+      res.status(400).json({
+        error: validation.message,
+        fieldErrors: validation.fieldErrors,
+      });
+      return;
+    }
+
+    const { fullName, phoneE164, submittedEmail, homeArea } = validation.data;
+
+    const currentUserRow = await queryOne<{ email: string; role: string; status: string }>(
+      'SELECT email, role, status FROM users WHERE id = $1 LIMIT 1',
+      [userId],
+    );
+
+    if (!currentUserRow) {
+      res.status(404).json({ error: 'Authenticated account not found.' });
+      return;
+    }
+
+    if (submittedEmail !== null && submittedEmail !== currentUserRow.email) {
+      const nowEat = getNowEat();
+      await query(
+        `INSERT INTO audit_logs (
+          actor_user_id,
+          target_customer_id,
+          action,
+          details,
+          ip_address,
+          occurred_at_eat_iso,
+          occurred_at_eat_display
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          userId,
+          customerId,
+          'EMAIL_DIRECT_MUTATION_BLOCKED',
+          `Blocked direct email modification attempt via regular profile PATCH on customer #${customerId}.`,
+          clientIp,
+          nowEat.iso,
+          nowEat.display,
+        ],
+      );
+
+      res.status(403).json({
+        error:
+          'Your sign-in email cannot be changed directly as a regular profile field. Use the verified email-change workflow.',
+        fieldErrors: {
+          email:
+            'Sign-in email requires identity confirmation and verification. Use the Change Sign-In Email section.',
+        },
+      });
+      return;
+    }
+
+    // Ensure the updated phone number is not already registered to ANOTHER user
+    const phoneConflict = await queryOne<{ id: string | number }>(
+      'SELECT id FROM users WHERE phone_e164 = $1 AND id != $2 LIMIT 1',
+      [phoneE164, userId],
+    );
+
+    if (phoneConflict) {
+      res.status(409).json({
+        error: 'Phone number is already registered to another customer.',
+        fieldErrors: {
+          phone: 'This phone number is already registered to another customer account.',
+        },
+      });
+      return;
+    }
+
+    const nowEat = getNowEat();
+
+    const updated = await runInTransaction(async (client) => {
+      await client.query(
+        `UPDATE users
+         SET full_name = $1,
+             phone_e164 = $2,
+             updated_at_eat_iso = $3,
+             updated_at_eat_display = $4
+         WHERE id = $5`,
+        [fullName, phoneE164, nowEat.iso, nowEat.display, userId],
+      );
+
+      await client.query(
+        `UPDATE customers
+         SET full_name = $1,
+             phone_e164 = $2,
+             home_area = $3,
+             updated_at_eat_iso = $4,
+             updated_at_eat_display = $5
+         WHERE id = $6`,
+        [fullName, phoneE164, homeArea, nowEat.iso, nowEat.display, customerId],
+      );
+
+      await client.query(
+        `INSERT INTO audit_logs (
+          actor_user_id,
+          target_customer_id,
+          action,
+          details,
+          ip_address,
+          occurred_at_eat_iso,
+          occurred_at_eat_display
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
           userId,
           customerId,
           'PROFILE_UPDATED',
           `Updated customer personal details (${fullName}, ${phoneE164}). Login email remained ${currentUserRow.email}.`,
-          req.ip || null,
+          clientIp,
           nowEat.iso,
           nowEat.display,
-        );
+        ],
+      );
 
-      return txDb
-        .prepare(
-          `SELECT
-            c.id,
-            c.account_code,
-            c.full_name,
-            c.phone_e164,
-            u.email,
-            c.home_area,
-            u.role,
-            u.status,
-            c.created_at_eat_iso,
-            c.created_at_eat_display,
-            c.updated_at_eat_iso,
-            c.updated_at_eat_display
-          FROM customers c
-          INNER JOIN users u ON u.id = c.user_id
-          WHERE c.id = ?
-          LIMIT 1`,
-        )
-        .get(customerId) as unknown as CustomerProfileRow;
+      const resRow = await client.query<CustomerProfileRow>(
+        `SELECT
+          c.id,
+          c.account_code,
+          c.full_name,
+          c.phone_e164,
+          u.email,
+          c.home_area,
+          u.role,
+          u.status,
+          c.created_at_eat_iso,
+          c.created_at_eat_display,
+          c.updated_at_eat_iso,
+          c.updated_at_eat_display
+        FROM customers c
+        INNER JOIN users u ON u.id = c.user_id
+        WHERE c.id = $1
+        LIMIT 1`,
+        [customerId],
+      );
+
+      return resRow.rows[0];
     });
 
-    // Confirm success ONLY after transaction commit completes
     res.status(200).json({
       message: 'Profile Updated!',
       customer: {
-        id: updated.id,
+        id: Number(updated.id),
         accountCode: updated.account_code,
         fullName: updated.full_name,
         phoneE164: updated.phone_e164,
@@ -538,8 +586,12 @@ export function updateCustomerProfile(req: AuthenticatedRequest, res: Response) 
       },
     });
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : '';
-    if (msg.includes('UNIQUE constraint failed')) {
+    if (error instanceof DatabaseNotConfiguredError) {
+      next(error);
+      return;
+    }
+
+    if (isUniqueViolation(error)) {
       res.status(409).json({
         error: 'Phone number is already taken by another customer.',
         fieldErrors: {
@@ -556,10 +608,14 @@ export function updateCustomerProfile(req: AuthenticatedRequest, res: Response) 
   }
 }
 
-export async function requestCustomerEmailChange(req: AuthenticatedRequest, res: Response) {
+export async function requestCustomerEmailChange(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const customerId = req.authUser!.customerId!;
   const userId = req.authUser!.userId;
-  const db = getDatabase();
+  const clientIp = extractClientIp(req);
 
   const validation = validateEmailChangeRequestPayload(req.body);
   if (validation.valid === false) {
@@ -572,116 +628,121 @@ export async function requestCustomerEmailChange(req: AuthenticatedRequest, res:
 
   const { newEmail, currentPassword } = validation.data;
 
-  const userRow = db
-    .prepare('SELECT id, full_name, email, password_hash FROM users WHERE id = ? LIMIT 1')
-    .get(userId) as
-    | { id: number; full_name: string; email: string; password_hash: string }
-    | undefined;
-
-  if (!userRow) {
-    res.status(404).json({ error: 'Authenticated account not found.' });
-    return;
-  }
-
-  if (newEmail === userRow.email) {
-    res.status(400).json({
-      error: 'The new email address is the same as your current sign-in email.',
-      fieldErrors: {
-        new_email: 'Enter a different email address from your current sign-in email.',
-      },
-    });
-    return;
-  }
-
-  const emailConflict = db
-    .prepare('SELECT id FROM users WHERE email = ? AND id != ? LIMIT 1')
-    .get(newEmail, userId) as { id: number } | undefined;
-
-  if (emailConflict) {
-    res.status(409).json({
-      error: 'This email address is already registered to another account.',
-      fieldErrors: {
-        new_email: 'This email address is already in use by another account.',
-      },
-    });
-    return;
-  }
-
-  const passwordValid = await verifyPassword(currentPassword, userRow.password_hash);
-  if (!passwordValid) {
-    const nowEat = getNowEat();
-    db.prepare(
-      `INSERT INTO audit_logs (
-        actor_user_id,
-        target_customer_id,
-        action,
-        details,
-        ip_address,
-        occurred_at_eat_iso,
-        occurred_at_eat_display
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      userId,
-      customerId,
-      'EMAIL_CHANGE_REAUTH_FAILED',
-      `Incorrect password supplied during email-change request for customer #${customerId}.`,
-      req.ip || null,
-      nowEat.iso,
-      nowEat.display,
-    );
-
-    res.status(401).json({
-      error: 'Current password is incorrect. Your sign-in email remains unchanged.',
-      fieldErrors: {
-        current_password: 'Incorrect current password.',
-      },
-    });
-    return;
-  }
-
-  const webhookUrl = getConfiguredEmailWebhook();
-  const nowEat = getNowEat();
-
-  if (!webhookUrl) {
-    db.prepare(
-      `INSERT INTO audit_logs (
-        actor_user_id,
-        target_customer_id,
-        action,
-        details,
-        ip_address,
-        occurred_at_eat_iso,
-        occurred_at_eat_display
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      userId,
-      customerId,
-      'EMAIL_CHANGE_UNAVAILABLE_NO_TRANSPORT',
-      `Blocked unverified email change to ${newEmail} because automated email delivery is not configured.`,
-      req.ip || null,
-      nowEat.iso,
-      nowEat.display,
-    );
-
-    res.status(503).json({
-      code: 'EMAIL_DELIVERY_NOT_CONFIGURED',
-      error:
-        'Automated email verification delivery is not configured on this server. To protect your sign-in identity, your email cannot be changed without inbox verification. Please contact Entebbe Central Garage staff or configure an email delivery provider.',
-    });
-    return;
-  }
-
-  const { rawToken, tokenHash } = generateSessionToken();
-  const expiresAtMs = Date.now() + 30 * 60 * 1000;
-
   try {
-    runInTransaction((txDb) => {
-      txDb
-        .prepare('DELETE FROM email_change_requests WHERE user_id = ? AND verified_at_eat_iso IS NULL')
-        .run(userId);
+    const userRow = await queryOne<{
+      id: string | number;
+      full_name: string;
+      email: string;
+      password_hash: string;
+    }>('SELECT id, full_name, email, password_hash FROM users WHERE id = $1 LIMIT 1', [userId]);
 
-      txDb
-        .prepare(
+    if (!userRow) {
+      res.status(404).json({ error: 'Authenticated account not found.' });
+      return;
+    }
+
+    if (newEmail === userRow.email) {
+      res.status(400).json({
+        error: 'The new email address is the same as your current sign-in email.',
+        fieldErrors: {
+          new_email: 'Enter a different email address from your current sign-in email.',
+        },
+      });
+      return;
+    }
+
+    const emailConflict = await queryOne<{ id: string | number }>(
+      'SELECT id FROM users WHERE email = $1 AND id != $2 LIMIT 1',
+      [newEmail, userId],
+    );
+
+    if (emailConflict) {
+      res.status(409).json({
+        error: 'This email address is already registered to another account.',
+        fieldErrors: {
+          new_email: 'This email address is already in use by another account.',
+        },
+      });
+      return;
+    }
+
+    const passwordValid = await verifyPassword(currentPassword, userRow.password_hash);
+    if (!passwordValid) {
+      const nowEat = getNowEat();
+      await query(
+        `INSERT INTO audit_logs (
+          actor_user_id,
+          target_customer_id,
+          action,
+          details,
+          ip_address,
+          occurred_at_eat_iso,
+          occurred_at_eat_display
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          userId,
+          customerId,
+          'EMAIL_CHANGE_REAUTH_FAILED',
+          `Incorrect password supplied during email-change request for customer #${customerId}.`,
+          clientIp,
+          nowEat.iso,
+          nowEat.display,
+        ],
+      );
+
+      res.status(401).json({
+        error: 'Current password is incorrect. Your sign-in email remains unchanged.',
+        fieldErrors: {
+          current_password: 'Incorrect current password.',
+        },
+      });
+      return;
+    }
+
+    const webhookUrl = getConfiguredEmailWebhook();
+    const nowEat = getNowEat();
+
+    if (!webhookUrl) {
+      await query(
+        `INSERT INTO audit_logs (
+          actor_user_id,
+          target_customer_id,
+          action,
+          details,
+          ip_address,
+          occurred_at_eat_iso,
+          occurred_at_eat_display
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          userId,
+          customerId,
+          'EMAIL_CHANGE_UNAVAILABLE_NO_TRANSPORT',
+          `Blocked unverified email change to ${newEmail} because automated email delivery is not configured.`,
+          clientIp,
+          nowEat.iso,
+          nowEat.display,
+        ],
+      );
+
+      res.status(503).json({
+        code: 'EMAIL_DELIVERY_NOT_CONFIGURED',
+        error:
+          'Automated email verification delivery is not configured on this server. To protect your sign-in identity, your email cannot be changed without inbox verification. Please contact Entebbe Central Garage staff or configure an email delivery provider.',
+      });
+      return;
+    }
+
+    const { rawToken, tokenHash } = generateSessionToken();
+    const expiresAtMs = Date.now() + 30 * 60 * 1000;
+
+    try {
+      await runInTransaction(async (client) => {
+        await client.query(
+          'DELETE FROM email_change_requests WHERE user_id = $1 AND verified_at_eat_iso IS NULL',
+          [userId],
+        );
+
+        await client.query(
           `INSERT INTO email_change_requests (
             user_id,
             customer_id,
@@ -691,98 +752,122 @@ export async function requestCustomerEmailChange(req: AuthenticatedRequest, res:
             expires_at_ms,
             created_at_eat_iso,
             created_at_eat_display
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [
+            userId,
+            customerId,
+            userRow.email,
+            newEmail,
+            tokenHash,
+            expiresAtMs,
+            nowEat.iso,
+            nowEat.display,
+          ],
+        );
+      });
+
+      const apiKey = process.env.EMAIL_VERIFICATION_API_KEY?.trim();
+      const appBaseUrl = process.env.APP_URL?.trim() || process.env.URL?.trim() || '';
+      const dispatchRes = await fetch(webhookUrl.toString(), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+        },
+        body: JSON.stringify({
+          type: 'email_change_verification',
+          recipientEmail: newEmail,
+          recipientName: userRow.full_name,
+          verificationToken: rawToken,
+          verificationUrl: appBaseUrl
+            ? `${appBaseUrl.replace(/\/$/, '')}/verify-email?token=${encodeURIComponent(rawToken)}`
+            : undefined,
+          expiresAtIso: new Date(expiresAtMs).toISOString(),
+        }),
+      });
+
+      if (!dispatchRes.ok) {
+        await query('DELETE FROM email_change_requests WHERE token_hash = $1', [tokenHash]);
+        res.status(502).json({
+          error:
+            'Unable to send the verification email right now. Your sign-in email remains unchanged.',
+        });
+        return;
+      }
+
+      await query(
+        `INSERT INTO audit_logs (
+          actor_user_id,
+          target_customer_id,
+          action,
+          details,
+          ip_address,
+          occurred_at_eat_iso,
+          occurred_at_eat_display
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
           userId,
           customerId,
-          userRow.email,
-          newEmail,
-          tokenHash,
-          expiresAtMs,
+          'EMAIL_CHANGE_VERIFICATION_SENT',
+          `Dispatched email verification for pending email ${newEmail}. Current email remains ${userRow.email} until verified.`,
+          clientIp,
           nowEat.iso,
           nowEat.display,
-        );
-    });
+        ],
+      );
 
-    const apiKey = process.env.EMAIL_VERIFICATION_API_KEY?.trim();
-    const appBaseUrl = process.env.APP_URL?.trim() || '';
-    const dispatchRes = await fetch(webhookUrl.toString(), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-      },
-      body: JSON.stringify({
-        type: 'email_change_verification',
-        recipientEmail: newEmail,
-        recipientName: userRow.full_name,
-        verificationToken: rawToken,
-        verificationUrl: appBaseUrl
-          ? `${appBaseUrl.replace(/\/$/, '')}/verify-email?token=${encodeURIComponent(rawToken)}`
-          : undefined,
-        expiresAtIso: new Date(expiresAtMs).toISOString(),
-      }),
-    });
-
-    if (!dispatchRes.ok) {
-      db.prepare('DELETE FROM email_change_requests WHERE token_hash = ?').run(tokenHash);
-      res.status(502).json({
-        error: 'Unable to send the verification email right now. Your sign-in email remains unchanged.',
+      res.status(202).json({
+        message: `Verification instructions were sent to ${newEmail}. Your sign-in email will remain ${userRow.email} until verified.`,
+        pendingEmailChange: {
+          pendingEmail: newEmail,
+          requestedAtEatDisplay: nowEat.display,
+          expiresAtMs,
+        },
       });
-      return;
+    } catch (error) {
+      if (error instanceof DatabaseNotConfiguredError) {
+        next(error);
+        return;
+      }
+      console.error('Email change dispatch error:', error);
+      await query('DELETE FROM email_change_requests WHERE token_hash = $1', [tokenHash]).catch(
+        () => {},
+      );
+      res.status(500).json({
+        error:
+          'Unable to initiate email verification right now. Your sign-in email remains unchanged.',
+      });
     }
-
-    db.prepare(
-      `INSERT INTO audit_logs (
-        actor_user_id,
-        target_customer_id,
-        action,
-        details,
-        ip_address,
-        occurred_at_eat_iso,
-        occurred_at_eat_display
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      userId,
-      customerId,
-      'EMAIL_CHANGE_VERIFICATION_SENT',
-      `Dispatched email verification for pending email ${newEmail}. Current email remains ${userRow.email} until verified.`,
-      req.ip || null,
-      nowEat.iso,
-      nowEat.display,
-    );
-
-    res.status(202).json({
-      message: `Verification instructions were sent to ${newEmail}. Your sign-in email will remain ${userRow.email} until verified.`,
-      pendingEmailChange: {
-        pendingEmail: newEmail,
-        requestedAtEatDisplay: nowEat.display,
-        expiresAtMs,
-      },
-    });
   } catch (error) {
-    console.error('Email change dispatch error:', error);
-    db.prepare('DELETE FROM email_change_requests WHERE token_hash = ?').run(tokenHash);
-    res.status(500).json({
-      error: 'Unable to initiate email verification right now. Your sign-in email remains unchanged.',
-    });
+    next(error);
   }
 }
 
-export function cancelCustomerEmailChange(req: AuthenticatedRequest, res: Response) {
+export async function cancelCustomerEmailChange(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const customerId = req.authUser!.customerId!;
   const userId = req.authUser!.userId;
-  const db = getDatabase();
 
-  db.prepare(
-    'DELETE FROM email_change_requests WHERE customer_id = ? AND user_id = ? AND verified_at_eat_iso IS NULL',
-  ).run(customerId, userId);
+  try {
+    await query(
+      'DELETE FROM email_change_requests WHERE customer_id = $1 AND user_id = $2 AND verified_at_eat_iso IS NULL',
+      [customerId, userId],
+    );
 
-  res.status(200).json({ message: 'Pending email change request cancelled.' });
+    res.status(200).json({ message: 'Pending email change request cancelled.' });
+  } catch (error) {
+    next(error);
+  }
 }
 
-export function verifyCustomerEmailChange(req: Request, res: Response) {
+export async function verifyCustomerEmailChange(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const rawToken = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
   if (!rawToken || rawToken.length < 20) {
     res.status(400).json({ error: 'Invalid or missing verification token.' });
@@ -790,99 +875,105 @@ export function verifyCustomerEmailChange(req: Request, res: Response) {
   }
 
   const tokenHash = hashSessionToken(rawToken);
-  const db = getDatabase();
-  const requestRow = db
-    .prepare(
-      `SELECT id, user_id, customer_id, current_email, pending_email, expires_at_ms, verified_at_eat_iso
-       FROM email_change_requests
-       WHERE token_hash = ?
-       LIMIT 1`,
-    )
-    .get(tokenHash) as
-    | {
-        id: number;
-        user_id: number;
-        customer_id: number;
-        current_email: string;
-        pending_email: string;
-        expires_at_ms: number;
-        verified_at_eat_iso: string | null;
-      }
-    | undefined;
-
-  if (!requestRow || requestRow.verified_at_eat_iso !== null) {
-    res.status(400).json({ error: 'Verification token is invalid or has already been used.' });
-    return;
-  }
-
-  if (Date.now() > requestRow.expires_at_ms) {
-    db.prepare('DELETE FROM email_change_requests WHERE id = ?').run(requestRow.id);
-    res.status(400).json({ error: 'Verification token has expired. Please request a new one.' });
-    return;
-  }
-
-  const nowEat = getNowEat();
+  const clientIp = extractClientIp(req);
 
   try {
-    runInTransaction((txDb) => {
-      const conflict = txDb
-        .prepare('SELECT id FROM users WHERE email = ? AND id != ? LIMIT 1')
-        .get(requestRow.pending_email, requestRow.user_id) as { id: number } | undefined;
+    const requestRow = await queryOne<{
+      id: string | number;
+      user_id: string | number;
+      customer_id: string | number;
+      current_email: string;
+      pending_email: string;
+      expires_at_ms: string | number;
+      verified_at_eat_iso: string | null;
+    }>(
+      `SELECT id, user_id, customer_id, current_email, pending_email, expires_at_ms, verified_at_eat_iso
+       FROM email_change_requests
+       WHERE token_hash = $1
+       LIMIT 1`,
+      [tokenHash],
+    );
 
-      if (conflict) {
+    if (!requestRow || requestRow.verified_at_eat_iso !== null) {
+      res.status(400).json({ error: 'Verification token is invalid or has already been used.' });
+      return;
+    }
+
+    const requestId = Number(requestRow.id);
+    const userId = Number(requestRow.user_id);
+    const customerId = Number(requestRow.customer_id);
+
+    if (Date.now() > Number(requestRow.expires_at_ms)) {
+      await query('DELETE FROM email_change_requests WHERE id = $1', [requestId]);
+      res.status(400).json({ error: 'Verification token has expired. Please request a new one.' });
+      return;
+    }
+
+    const nowEat = getNowEat();
+
+    await runInTransaction(async (client) => {
+      const conflictRes = await client.query<{ id: string | number }>(
+        'SELECT id FROM users WHERE email = $1 AND id != $2 LIMIT 1',
+        [requestRow.pending_email, userId],
+      );
+
+      if (conflictRes.rows.length > 0) {
         throw new Error('EMAIL_ALREADY_IN_USE');
       }
 
-      txDb
-        .prepare(
-          `UPDATE users
-           SET email = ?, updated_at_eat_iso = ?, updated_at_eat_display = ?
-           WHERE id = ?`,
-        )
-        .run(requestRow.pending_email, nowEat.iso, nowEat.display, requestRow.user_id);
+      await client.query(
+        `UPDATE users
+         SET email = $1, updated_at_eat_iso = $2, updated_at_eat_display = $3
+         WHERE id = $4`,
+        [requestRow.pending_email, nowEat.iso, nowEat.display, userId],
+      );
 
-      txDb
-        .prepare(
-          `UPDATE customers
-           SET email = ?, updated_at_eat_iso = ?, updated_at_eat_display = ?
-           WHERE id = ?`,
-        )
-        .run(requestRow.pending_email, nowEat.iso, nowEat.display, requestRow.customer_id);
+      await client.query(
+        `UPDATE customers
+         SET email = $1, updated_at_eat_iso = $2, updated_at_eat_display = $3
+         WHERE id = $4`,
+        [requestRow.pending_email, nowEat.iso, nowEat.display, customerId],
+      );
 
-      txDb
-        .prepare('UPDATE email_change_requests SET verified_at_eat_iso = ? WHERE id = ?')
-        .run(nowEat.iso, requestRow.id);
+      await client.query(
+        'UPDATE email_change_requests SET verified_at_eat_iso = $1 WHERE id = $2',
+        [nowEat.iso, requestId],
+      );
 
-      txDb
-        .prepare(
-          `INSERT INTO audit_logs (
-            actor_user_id,
-            target_customer_id,
-            action,
-            details,
-            ip_address,
-            occurred_at_eat_iso,
-            occurred_at_eat_display
-          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          requestRow.user_id,
-          requestRow.customer_id,
+      await client.query(
+        `INSERT INTO audit_logs (
+          actor_user_id,
+          target_customer_id,
+          action,
+          details,
+          ip_address,
+          occurred_at_eat_iso,
+          occurred_at_eat_display
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          userId,
+          customerId,
           'EMAIL_CHANGE_VERIFIED',
           `Verified email change from ${requestRow.current_email} to ${requestRow.pending_email}.`,
-          req.ip || null,
+          clientIp,
           nowEat.iso,
           nowEat.display,
-        );
+        ],
+      );
     });
 
     res.status(200).json({
       message: 'Your sign-in email address has been verified and updated.',
       email: requestRow.pending_email,
     });
-  } catch (error) {
+  } catch (error: unknown) {
+    if (error instanceof DatabaseNotConfiguredError) {
+      next(error);
+      return;
+    }
+
     const msg = error instanceof Error ? error.message : '';
-    if (msg === 'EMAIL_ALREADY_IN_USE' || msg.includes('UNIQUE constraint failed')) {
+    if (msg === 'EMAIL_ALREADY_IN_USE' || isUniqueViolation(error)) {
       res.status(409).json({
         error: 'This email address is already used by another account.',
       });
@@ -893,13 +984,16 @@ export function verifyCustomerEmailChange(req: Request, res: Response) {
   }
 }
 
-export function getOwnedVehicle(req: AuthenticatedRequest, res: Response) {
+export async function getOwnedVehicle(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const vehicleId = Number(req.params.vehicleId);
   const customerId = req.authUser!.customerId!;
-  const db = getDatabase();
 
-  const vehicle = db
-    .prepare(
+  try {
+    const vehicle = await queryOne<Record<string, unknown>>(
       `SELECT
         id,
         customer_id,
@@ -910,22 +1004,30 @@ export function getOwnedVehicle(req: AuthenticatedRequest, res: Response) {
         created_at_eat_iso,
         created_at_eat_display
       FROM vehicles
-      WHERE id = ? AND customer_id = ?
+      WHERE id = $1 AND customer_id = $2
       LIMIT 1`,
-    )
-    .get(vehicleId, customerId);
+      [vehicleId, customerId],
+    );
 
-  if (!vehicle) {
-    res.status(404).json({ error: 'Vehicle not found.' });
-    return;
+    if (!vehicle) {
+      res.status(404).json({ error: 'Vehicle not found.' });
+      return;
+    }
+
+    res.status(200).json({ vehicle: mapVehicleRow(vehicle) });
+  } catch (error) {
+    next(error);
   }
-
-  res.status(200).json({ vehicle });
 }
 
-export function addCustomerVehicle(req: AuthenticatedRequest, res: Response) {
+export async function addCustomerVehicle(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const customerId = req.authUser!.customerId!;
   const userId = req.authUser!.userId;
+  const clientIp = extractClientIp(req);
 
   const validation = validateVehicleRequest(req.body);
   if (validation.valid === false) {
@@ -937,27 +1039,27 @@ export function addCustomerVehicle(req: AuthenticatedRequest, res: Response) {
   }
 
   const { plateNumber, makeModel, vehicleYear, notes } = validation.data;
-  const db = getDatabase();
 
-  const existingPlate = db
-    .prepare('SELECT id FROM vehicles WHERE customer_id = ? AND plate_number = ? LIMIT 1')
-    .get(customerId, plateNumber) as { id: number } | undefined;
+  try {
+    const existingPlate = await queryOne<{ id: string | number }>(
+      'SELECT id FROM vehicles WHERE customer_id = $1 AND plate_number = $2 LIMIT 1',
+      [customerId, plateNumber],
+    );
 
-  if (existingPlate) {
-    res.status(409).json({
-      error: 'You have already registered a vehicle with that number plate.',
-      fieldErrors: {
-        plate_number: 'This number plate is already registered under your account.',
-      },
-    });
-    return;
-  }
+    if (existingPlate) {
+      res.status(409).json({
+        error: 'You have already registered a vehicle with that number plate.',
+        fieldErrors: {
+          plate_number: 'This number plate is already registered under your account.',
+        },
+      });
+      return;
+    }
 
-  const nowEat = getNowEat();
+    const nowEat = getNowEat();
 
-  const createdVehicle = runInTransaction((txDb) => {
-    const insertRes = txDb
-      .prepare(
+    const createdVehicle = await runInTransaction(async (client) => {
+      const insertRes = await client.query<{ id: string | number }>(
         `INSERT INTO vehicles (
           customer_id,
           plate_number,
@@ -966,14 +1068,14 @@ export function addCustomerVehicle(req: AuthenticatedRequest, res: Response) {
           notes,
           created_at_eat_iso,
           created_at_eat_display
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(customerId, plateNumber, makeModel, vehicleYear, notes, nowEat.iso, nowEat.display);
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+        RETURNING id`,
+        [customerId, plateNumber, makeModel, vehicleYear, notes, nowEat.iso, nowEat.display],
+      );
 
-    const vehicleId = Number(insertRes.lastInsertRowid);
+      const vehicleId = Number(insertRes.rows[0].id);
 
-    txDb
-      .prepare(
+      await client.query(
         `INSERT INTO audit_logs (
           actor_user_id,
           target_customer_id,
@@ -982,20 +1084,19 @@ export function addCustomerVehicle(req: AuthenticatedRequest, res: Response) {
           ip_address,
           occurred_at_eat_iso,
           occurred_at_eat_display
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        userId,
-        customerId,
-        'VEHICLE_REGISTERED',
-        `Added vehicle ${plateNumber} (${makeModel}) locked to customer #${customerId}.`,
-        req.ip || null,
-        nowEat.iso,
-        nowEat.display,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          userId,
+          customerId,
+          'VEHICLE_REGISTERED',
+          `Added vehicle ${plateNumber} (${makeModel}) locked to customer #${customerId}.`,
+          clientIp,
+          nowEat.iso,
+          nowEat.display,
+        ],
       );
 
-    return txDb
-      .prepare(
+      const fetchRes = await client.query<Record<string, unknown>>(
         `SELECT
           id,
           customer_id,
@@ -1006,30 +1107,54 @@ export function addCustomerVehicle(req: AuthenticatedRequest, res: Response) {
           created_at_eat_iso,
           created_at_eat_display
         FROM vehicles
-        WHERE id = ?`,
-      )
-      .get(vehicleId);
-  });
+        WHERE id = $1`,
+        [vehicleId],
+      );
 
-  res.status(201).json({
-    message: 'Vehicle saved to your private account.',
-    vehicle: createdVehicle,
-  });
+      return fetchRes.rows[0];
+    });
+
+    res.status(201).json({
+      message: 'Vehicle saved to your private account.',
+      vehicle: mapVehicleRow(createdVehicle),
+    });
+  } catch (error) {
+    if (error instanceof DatabaseNotConfiguredError) {
+      next(error);
+      return;
+    }
+    if (isUniqueViolation(error)) {
+      res.status(409).json({
+        error: 'You have already registered a vehicle with that number plate.',
+        fieldErrors: {
+          plate_number: 'This number plate is already registered under your account.',
+        },
+      });
+      return;
+    }
+    next(error);
+  }
 }
 
-export function deleteCustomerVehicle(req: AuthenticatedRequest, res: Response) {
+export async function deleteCustomerVehicle(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const vehicleId = Number(req.params.vehicleId);
   const customerId = req.authUser!.customerId!;
   const userId = req.authUser!.userId;
+  const clientIp = extractClientIp(req);
   const nowEat = getNowEat();
 
-  runInTransaction((txDb) => {
-    txDb
-      .prepare('DELETE FROM vehicles WHERE id = ? AND customer_id = ?')
-      .run(vehicleId, customerId);
+  try {
+    await runInTransaction(async (client) => {
+      await client.query('DELETE FROM vehicles WHERE id = $1 AND customer_id = $2', [
+        vehicleId,
+        customerId,
+      ]);
 
-    txDb
-      .prepare(
+      await client.query(
         `INSERT INTO audit_logs (
           actor_user_id,
           target_customer_id,
@@ -1038,30 +1163,36 @@ export function deleteCustomerVehicle(req: AuthenticatedRequest, res: Response) 
           ip_address,
           occurred_at_eat_iso,
           occurred_at_eat_display
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        userId,
-        customerId,
-        'VEHICLE_REMOVED',
-        `Removed vehicle #${vehicleId} from customer #${customerId}.`,
-        req.ip || null,
-        nowEat.iso,
-        nowEat.display,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          userId,
+          customerId,
+          'VEHICLE_REMOVED',
+          `Removed vehicle #${vehicleId} from customer #${customerId}.`,
+          clientIp,
+          nowEat.iso,
+          nowEat.display,
+        ],
       );
-  });
+    });
 
-  res.status(200).json({ message: 'Vehicle removed.' });
+    res.status(200).json({ message: 'Vehicle removed.' });
+  } catch (error) {
+    next(error);
+  }
 }
 
 // --- Service Requests (FR-10 Ownership Isolated) ---
 
-export function getCustomerServiceRequests(req: AuthenticatedRequest, res: Response) {
+export async function getCustomerServiceRequests(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const customerId = req.authUser!.customerId!;
-  const db = getDatabase();
 
-  const serviceRequests = db
-    .prepare(
+  try {
+    const result = await query<Record<string, unknown>>(
       `SELECT
         sr.id,
         sr.customer_id,
@@ -1074,21 +1205,27 @@ export function getCustomerServiceRequests(req: AuthenticatedRequest, res: Respo
         sr.created_at_eat_display
       FROM service_requests sr
       LEFT JOIN vehicles v ON v.id = sr.vehicle_id AND v.customer_id = sr.customer_id
-      WHERE sr.customer_id = ?
+      WHERE sr.customer_id = $1
       ORDER BY sr.id DESC`,
-    )
-    .all(customerId);
+      [customerId],
+    );
 
-  res.status(200).json({ serviceRequests });
+    res.status(200).json({ serviceRequests: result.rows.map(mapChildCustomerRecord) });
+  } catch (error) {
+    next(error);
+  }
 }
 
-export function getOwnedServiceRequest(req: AuthenticatedRequest, res: Response) {
+export async function getOwnedServiceRequest(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const requestId = Number(req.params.requestId);
   const customerId = req.authUser!.customerId!;
-  const db = getDatabase();
 
-  const serviceRequest = db
-    .prepare(
+  try {
+    const serviceRequest = await queryOne<Record<string, unknown>>(
       `SELECT
         sr.id,
         sr.customer_id,
@@ -1101,22 +1238,30 @@ export function getOwnedServiceRequest(req: AuthenticatedRequest, res: Response)
         sr.created_at_eat_display
       FROM service_requests sr
       LEFT JOIN vehicles v ON v.id = sr.vehicle_id AND v.customer_id = sr.customer_id
-      WHERE sr.id = ? AND sr.customer_id = ?
+      WHERE sr.id = $1 AND sr.customer_id = $2
       LIMIT 1`,
-    )
-    .get(requestId, customerId);
+      [requestId, customerId],
+    );
 
-  if (!serviceRequest) {
-    res.status(404).json({ error: 'Service request not found.' });
-    return;
+    if (!serviceRequest) {
+      res.status(404).json({ error: 'Service request not found.' });
+      return;
+    }
+
+    res.status(200).json({ serviceRequest: mapChildCustomerRecord(serviceRequest) });
+  } catch (error) {
+    next(error);
   }
-
-  res.status(200).json({ serviceRequest });
 }
 
-export function createCustomerServiceRequest(req: AuthenticatedRequest, res: Response) {
+export async function createCustomerServiceRequest(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const customerId = req.authUser!.customerId!;
   const userId = req.authUser!.userId;
+  const clientIp = extractClientIp(req);
 
   const validation = validateServiceRequestPayload(req.body);
   if (validation.valid === false) {
@@ -1128,14 +1273,18 @@ export function createCustomerServiceRequest(req: AuthenticatedRequest, res: Res
   }
 
   const { vehicleId, serviceType, description } = validation.data;
-  if (vehicleId !== null && !verifyOwnedVehicleId(customerId, userId, vehicleId, req.ip, res)) {
-    return;
-  }
 
-  const nowEat = getNowEat();
-  const created = runInTransaction((txDb) => {
-    const insertRes = txDb
-      .prepare(
+  try {
+    if (
+      vehicleId !== null &&
+      !(await verifyOwnedVehicleId(customerId, userId, vehicleId, clientIp, res))
+    ) {
+      return;
+    }
+
+    const nowEat = getNowEat();
+    const created = await runInTransaction(async (client) => {
+      const insertRes = await client.query<{ id: string | number }>(
         `INSERT INTO service_requests (
           customer_id,
           vehicle_id,
@@ -1144,14 +1293,14 @@ export function createCustomerServiceRequest(req: AuthenticatedRequest, res: Res
           status,
           created_at_eat_iso,
           created_at_eat_display
-        ) VALUES (?, ?, ?, ?, 'Submitted', ?, ?)`,
-      )
-      .run(customerId, vehicleId, serviceType, description, nowEat.iso, nowEat.display);
+        ) VALUES ($1, $2, $3, $4, 'Submitted', $5, $6)
+        RETURNING id`,
+        [customerId, vehicleId, serviceType, description, nowEat.iso, nowEat.display],
+      );
 
-    const requestId = Number(insertRes.lastInsertRowid);
+      const requestId = Number(insertRes.rows[0].id);
 
-    txDb
-      .prepare(
+      await client.query(
         `INSERT INTO audit_logs (
           actor_user_id,
           target_customer_id,
@@ -1160,20 +1309,19 @@ export function createCustomerServiceRequest(req: AuthenticatedRequest, res: Res
           ip_address,
           occurred_at_eat_iso,
           occurred_at_eat_display
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        userId,
-        customerId,
-        'SERVICE_REQUEST_CREATED',
-        `Submitted service request #${requestId} (${serviceType}) for customer #${customerId}.`,
-        req.ip || null,
-        nowEat.iso,
-        nowEat.display,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          userId,
+          customerId,
+          'SERVICE_REQUEST_CREATED',
+          `Submitted service request #${requestId} (${serviceType}) for customer #${customerId}.`,
+          clientIp,
+          nowEat.iso,
+          nowEat.display,
+        ],
       );
 
-    return txDb
-      .prepare(
+      const fetchRes = await client.query<Record<string, unknown>>(
         `SELECT
           sr.id,
           sr.customer_id,
@@ -1186,31 +1334,42 @@ export function createCustomerServiceRequest(req: AuthenticatedRequest, res: Res
           sr.created_at_eat_display
         FROM service_requests sr
         LEFT JOIN vehicles v ON v.id = sr.vehicle_id AND v.customer_id = sr.customer_id
-        WHERE sr.id = ? AND sr.customer_id = ?
+        WHERE sr.id = $1 AND sr.customer_id = $2
         LIMIT 1`,
-      )
-      .get(requestId, customerId);
-  });
+        [requestId, customerId],
+      );
 
-  res.status(201).json({
-    message: 'Service request submitted to Lunyo Garage.',
-    serviceRequest: created,
-  });
+      return fetchRes.rows[0];
+    });
+
+    res.status(201).json({
+      message: 'Service request submitted to Entebbe Central Garage.',
+      serviceRequest: mapChildCustomerRecord(created),
+    });
+  } catch (error) {
+    next(error);
+  }
 }
 
-export function deleteOwnedServiceRequest(req: AuthenticatedRequest, res: Response) {
+export async function deleteOwnedServiceRequest(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const requestId = Number(req.params.requestId);
   const customerId = req.authUser!.customerId!;
   const userId = req.authUser!.userId;
+  const clientIp = extractClientIp(req);
   const nowEat = getNowEat();
 
-  runInTransaction((txDb) => {
-    txDb
-      .prepare('DELETE FROM service_requests WHERE id = ? AND customer_id = ?')
-      .run(requestId, customerId);
+  try {
+    await runInTransaction(async (client) => {
+      await client.query('DELETE FROM service_requests WHERE id = $1 AND customer_id = $2', [
+        requestId,
+        customerId,
+      ]);
 
-    txDb
-      .prepare(
+      await client.query(
         `INSERT INTO audit_logs (
           actor_user_id,
           target_customer_id,
@@ -1219,30 +1378,36 @@ export function deleteOwnedServiceRequest(req: AuthenticatedRequest, res: Respon
           ip_address,
           occurred_at_eat_iso,
           occurred_at_eat_display
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        userId,
-        customerId,
-        'SERVICE_REQUEST_CANCELLED',
-        `Removed service request #${requestId} for customer #${customerId}.`,
-        req.ip || null,
-        nowEat.iso,
-        nowEat.display,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          userId,
+          customerId,
+          'SERVICE_REQUEST_CANCELLED',
+          `Removed service request #${requestId} for customer #${customerId}.`,
+          clientIp,
+          nowEat.iso,
+          nowEat.display,
+        ],
       );
-  });
+    });
 
-  res.status(200).json({ message: 'Service request cancelled.' });
+    res.status(200).json({ message: 'Service request cancelled.' });
+  } catch (error) {
+    next(error);
+  }
 }
 
 // --- Appointment Requests (FR-10 Ownership Isolated) ---
 
-export function getCustomerAppointments(req: AuthenticatedRequest, res: Response) {
+export async function getCustomerAppointments(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const customerId = req.authUser!.customerId!;
-  const db = getDatabase();
 
-  const appointmentRequests = db
-    .prepare(
+  try {
+    const result = await query<Record<string, unknown>>(
       `SELECT
         ar.id,
         ar.customer_id,
@@ -1256,21 +1421,27 @@ export function getCustomerAppointments(req: AuthenticatedRequest, res: Response
         ar.created_at_eat_display
       FROM appointment_requests ar
       LEFT JOIN vehicles v ON v.id = ar.vehicle_id AND v.customer_id = ar.customer_id
-      WHERE ar.customer_id = ?
+      WHERE ar.customer_id = $1
       ORDER BY ar.id DESC`,
-    )
-    .all(customerId);
+      [customerId],
+    );
 
-  res.status(200).json({ appointmentRequests });
+    res.status(200).json({ appointmentRequests: result.rows.map(mapChildCustomerRecord) });
+  } catch (error) {
+    next(error);
+  }
 }
 
-export function getOwnedAppointment(req: AuthenticatedRequest, res: Response) {
+export async function getOwnedAppointment(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const appointmentId = Number(req.params.appointmentId);
   const customerId = req.authUser!.customerId!;
-  const db = getDatabase();
 
-  const appointment = db
-    .prepare(
+  try {
+    const appointment = await queryOne<Record<string, unknown>>(
       `SELECT
         ar.id,
         ar.customer_id,
@@ -1284,22 +1455,30 @@ export function getOwnedAppointment(req: AuthenticatedRequest, res: Response) {
         ar.created_at_eat_display
       FROM appointment_requests ar
       LEFT JOIN vehicles v ON v.id = ar.vehicle_id AND v.customer_id = ar.customer_id
-      WHERE ar.id = ? AND ar.customer_id = ?
+      WHERE ar.id = $1 AND ar.customer_id = $2
       LIMIT 1`,
-    )
-    .get(appointmentId, customerId);
+      [appointmentId, customerId],
+    );
 
-  if (!appointment) {
-    res.status(404).json({ error: 'Appointment request not found.' });
-    return;
+    if (!appointment) {
+      res.status(404).json({ error: 'Appointment request not found.' });
+      return;
+    }
+
+    res.status(200).json({ appointment: mapChildCustomerRecord(appointment) });
+  } catch (error) {
+    next(error);
   }
-
-  res.status(200).json({ appointment });
 }
 
-export function createCustomerAppointment(req: AuthenticatedRequest, res: Response) {
+export async function createCustomerAppointment(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const customerId = req.authUser!.customerId!;
   const userId = req.authUser!.userId;
+  const clientIp = extractClientIp(req);
 
   const validation = validateAppointmentRequestPayload(req.body);
   if (validation.valid === false) {
@@ -1311,14 +1490,18 @@ export function createCustomerAppointment(req: AuthenticatedRequest, res: Respon
   }
 
   const { vehicleId, preferredDate, preferredTime, reason } = validation.data;
-  if (vehicleId !== null && !verifyOwnedVehicleId(customerId, userId, vehicleId, req.ip, res)) {
-    return;
-  }
 
-  const nowEat = getNowEat();
-  const created = runInTransaction((txDb) => {
-    const insertRes = txDb
-      .prepare(
+  try {
+    if (
+      vehicleId !== null &&
+      !(await verifyOwnedVehicleId(customerId, userId, vehicleId, clientIp, res))
+    ) {
+      return;
+    }
+
+    const nowEat = getNowEat();
+    const created = await runInTransaction(async (client) => {
+      const insertRes = await client.query<{ id: string | number }>(
         `INSERT INTO appointment_requests (
           customer_id,
           vehicle_id,
@@ -1328,22 +1511,22 @@ export function createCustomerAppointment(req: AuthenticatedRequest, res: Respon
           status,
           created_at_eat_iso,
           created_at_eat_display
-        ) VALUES (?, ?, ?, ?, ?, 'Pending', ?, ?)`,
-      )
-      .run(
-        customerId,
-        vehicleId,
-        preferredDate,
-        preferredTime,
-        reason,
-        nowEat.iso,
-        nowEat.display,
+        ) VALUES ($1, $2, $3, $4, $5, 'Pending', $6, $7)
+        RETURNING id`,
+        [
+          customerId,
+          vehicleId,
+          preferredDate,
+          preferredTime,
+          reason,
+          nowEat.iso,
+          nowEat.display,
+        ],
       );
 
-    const appointmentId = Number(insertRes.lastInsertRowid);
+      const appointmentId = Number(insertRes.rows[0].id);
 
-    txDb
-      .prepare(
+      await client.query(
         `INSERT INTO audit_logs (
           actor_user_id,
           target_customer_id,
@@ -1352,20 +1535,19 @@ export function createCustomerAppointment(req: AuthenticatedRequest, res: Respon
           ip_address,
           occurred_at_eat_iso,
           occurred_at_eat_display
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        userId,
-        customerId,
-        'APPOINTMENT_REQUESTED',
-        `Requested appointment #${appointmentId} for ${preferredDate} at ${preferredTime}.`,
-        req.ip || null,
-        nowEat.iso,
-        nowEat.display,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          userId,
+          customerId,
+          'APPOINTMENT_REQUESTED',
+          `Requested appointment #${appointmentId} for ${preferredDate} at ${preferredTime}.`,
+          clientIp,
+          nowEat.iso,
+          nowEat.display,
+        ],
       );
 
-    return txDb
-      .prepare(
+      const fetchRes = await client.query<Record<string, unknown>>(
         `SELECT
           ar.id,
           ar.customer_id,
@@ -1379,31 +1561,42 @@ export function createCustomerAppointment(req: AuthenticatedRequest, res: Respon
           ar.created_at_eat_display
         FROM appointment_requests ar
         LEFT JOIN vehicles v ON v.id = ar.vehicle_id AND v.customer_id = ar.customer_id
-        WHERE ar.id = ? AND ar.customer_id = ?
+        WHERE ar.id = $1 AND ar.customer_id = $2
         LIMIT 1`,
-      )
-      .get(appointmentId, customerId);
-  });
+        [appointmentId, customerId],
+      );
 
-  res.status(201).json({
-    message: 'Appointment request saved to your account.',
-    appointment: created,
-  });
+      return fetchRes.rows[0];
+    });
+
+    res.status(201).json({
+      message: 'Appointment request saved to your account.',
+      appointment: mapChildCustomerRecord(created),
+    });
+  } catch (error) {
+    next(error);
+  }
 }
 
-export function deleteOwnedAppointment(req: AuthenticatedRequest, res: Response) {
+export async function deleteOwnedAppointment(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const appointmentId = Number(req.params.appointmentId);
   const customerId = req.authUser!.customerId!;
   const userId = req.authUser!.userId;
+  const clientIp = extractClientIp(req);
   const nowEat = getNowEat();
 
-  runInTransaction((txDb) => {
-    txDb
-      .prepare('DELETE FROM appointment_requests WHERE id = ? AND customer_id = ?')
-      .run(appointmentId, customerId);
+  try {
+    await runInTransaction(async (client) => {
+      await client.query('DELETE FROM appointment_requests WHERE id = $1 AND customer_id = $2', [
+        appointmentId,
+        customerId,
+      ]);
 
-    txDb
-      .prepare(
+      await client.query(
         `INSERT INTO audit_logs (
           actor_user_id,
           target_customer_id,
@@ -1412,30 +1605,36 @@ export function deleteOwnedAppointment(req: AuthenticatedRequest, res: Response)
           ip_address,
           occurred_at_eat_iso,
           occurred_at_eat_display
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        userId,
-        customerId,
-        'APPOINTMENT_CANCELLED',
-        `Cancelled appointment request #${appointmentId} for customer #${customerId}.`,
-        req.ip || null,
-        nowEat.iso,
-        nowEat.display,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          userId,
+          customerId,
+          'APPOINTMENT_CANCELLED',
+          `Cancelled appointment request #${appointmentId} for customer #${customerId}.`,
+          clientIp,
+          nowEat.iso,
+          nowEat.display,
+        ],
       );
-  });
+    });
 
-  res.status(200).json({ message: 'Appointment request cancelled.' });
+    res.status(200).json({ message: 'Appointment request cancelled.' });
+  } catch (error) {
+    next(error);
+  }
 }
 
 // --- Repair Jobs & Service History (FR-10 Ownership Isolated) ---
 
-export function getCustomerRepairJobs(req: AuthenticatedRequest, res: Response) {
+export async function getCustomerRepairJobs(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const customerId = req.authUser!.customerId!;
-  const db = getDatabase();
 
-  const repairJobs = db
-    .prepare(
+  try {
+    const result = await query<Record<string, unknown>>(
       `SELECT
         rj.id,
         rj.customer_id,
@@ -1449,21 +1648,27 @@ export function getCustomerRepairJobs(req: AuthenticatedRequest, res: Response) 
         rj.updated_at_eat_display
       FROM repair_jobs rj
       LEFT JOIN vehicles v ON v.id = rj.vehicle_id AND v.customer_id = rj.customer_id
-      WHERE rj.customer_id = ?
+      WHERE rj.customer_id = $1
       ORDER BY rj.id DESC`,
-    )
-    .all(customerId);
+      [customerId],
+    );
 
-  res.status(200).json({ repairJobs });
+    res.status(200).json({ repairJobs: result.rows.map(mapChildCustomerRecord) });
+  } catch (error) {
+    next(error);
+  }
 }
 
-export function getOwnedRepairJob(req: AuthenticatedRequest, res: Response) {
+export async function getOwnedRepairJob(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const jobId = Number(req.params.jobId);
   const customerId = req.authUser!.customerId!;
-  const db = getDatabase();
 
-  const repairJob = db
-    .prepare(
+  try {
+    const repairJob = await queryOne<Record<string, unknown>>(
       `SELECT
         rj.id,
         rj.customer_id,
@@ -1477,25 +1682,31 @@ export function getOwnedRepairJob(req: AuthenticatedRequest, res: Response) {
         rj.updated_at_eat_display
       FROM repair_jobs rj
       LEFT JOIN vehicles v ON v.id = rj.vehicle_id AND v.customer_id = rj.customer_id
-      WHERE rj.id = ? AND rj.customer_id = ?
+      WHERE rj.id = $1 AND rj.customer_id = $2
       LIMIT 1`,
-    )
-    .get(jobId, customerId);
+      [jobId, customerId],
+    );
 
-  if (!repairJob) {
-    res.status(404).json({ error: 'Repair job record not found.' });
-    return;
+    if (!repairJob) {
+      res.status(404).json({ error: 'Repair job record not found.' });
+      return;
+    }
+
+    res.status(200).json({ repairJob: mapChildCustomerRecord(repairJob) });
+  } catch (error) {
+    next(error);
   }
-
-  res.status(200).json({ repairJob });
 }
 
-export function getCustomerServiceHistory(req: AuthenticatedRequest, res: Response) {
+export async function getCustomerServiceHistory(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const customerId = req.authUser!.customerId!;
-  const db = getDatabase();
 
-  const serviceHistory = db
-    .prepare(
+  try {
+    const result = await query<Record<string, unknown>>(
       `SELECT
         sh.id,
         sh.customer_id,
@@ -1508,21 +1719,27 @@ export function getCustomerServiceHistory(req: AuthenticatedRequest, res: Respon
         sh.recorded_at_eat_display
       FROM service_history sh
       LEFT JOIN vehicles v ON v.id = sh.vehicle_id AND v.customer_id = sh.customer_id
-      WHERE sh.customer_id = ?
+      WHERE sh.customer_id = $1
       ORDER BY sh.id DESC`,
-    )
-    .all(customerId);
+      [customerId],
+    );
 
-  res.status(200).json({ serviceHistory });
+    res.status(200).json({ serviceHistory: result.rows.map(mapChildCustomerRecord) });
+  } catch (error) {
+    next(error);
+  }
 }
 
-export function getOwnedServiceHistoryRecord(req: AuthenticatedRequest, res: Response) {
+export async function getOwnedServiceHistoryRecord(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const historyId = Number(req.params.historyId);
   const customerId = req.authUser!.customerId!;
-  const db = getDatabase();
 
-  const record = db
-    .prepare(
+  try {
+    const record = await queryOne<Record<string, unknown>>(
       `SELECT
         sh.id,
         sh.customer_id,
@@ -1535,25 +1752,31 @@ export function getOwnedServiceHistoryRecord(req: AuthenticatedRequest, res: Res
         sh.recorded_at_eat_display
       FROM service_history sh
       LEFT JOIN vehicles v ON v.id = sh.vehicle_id AND v.customer_id = sh.customer_id
-      WHERE sh.id = ? AND sh.customer_id = ?
+      WHERE sh.id = $1 AND sh.customer_id = $2
       LIMIT 1`,
-    )
-    .get(historyId, customerId);
+      [historyId, customerId],
+    );
 
-  if (!record) {
-    res.status(404).json({ error: 'Service history record not found.' });
-    return;
+    if (!record) {
+      res.status(404).json({ error: 'Service history record not found.' });
+      return;
+    }
+
+    res.status(200).json({ serviceHistoryRecord: mapChildCustomerRecord(record) });
+  } catch (error) {
+    next(error);
   }
-
-  res.status(200).json({ serviceHistoryRecord: record });
 }
 
 // --- Staff / Admin Management Endpoints (RBAC Protected) ---
 
-export function listCustomersForStaff(_req: AuthenticatedRequest, res: Response) {
-  const db = getDatabase();
-  const customers = db
-    .prepare(
+export async function listCustomersForStaff(
+  _req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const result = await query<Record<string, unknown>>(
       `SELECT
         id,
         account_code,
@@ -1565,16 +1788,23 @@ export function listCustomersForStaff(_req: AuthenticatedRequest, res: Response)
       FROM customers
       ORDER BY id DESC
       LIMIT 100`,
-    )
-    .all();
+    );
 
-  res.status(200).json({ customers });
+    res.status(200).json({
+      customers: result.rows.map((row) => ({ ...row, id: Number(row.id) })),
+    });
+  } catch (error) {
+    next(error);
+  }
 }
 
-export function listAuditLogsForAdmin(_req: AuthenticatedRequest, res: Response) {
-  const db = getDatabase();
-  const auditLogs = db
-    .prepare(
+export async function listAuditLogsForAdmin(
+  _req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const result = await query<Record<string, unknown>>(
       `SELECT
         id,
         actor_user_id,
@@ -1586,8 +1816,18 @@ export function listAuditLogsForAdmin(_req: AuthenticatedRequest, res: Response)
       FROM audit_logs
       ORDER BY id DESC
       LIMIT 100`,
-    )
-    .all();
+    );
 
-  res.status(200).json({ auditLogs });
+    res.status(200).json({
+      auditLogs: result.rows.map((row) => ({
+        ...row,
+        id: Number(row.id),
+        actor_user_id: row.actor_user_id !== null ? Number(row.actor_user_id) : null,
+        target_customer_id:
+          row.target_customer_id !== null ? Number(row.target_customer_id) : null,
+      })),
+    });
+  } catch (error) {
+    next(error);
+  }
 }

@@ -11,9 +11,9 @@ export function RegisterPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Lunyo Garage · Customer Registration"
+        eyebrow="Entebbe Central Garage · Customer Registration"
         title="Customer Account & Private Portal"
-        description="Create your Lunyo Garage customer account near Kambarage / Nyerere Barracks in Lunyo, Entebbe, Uganda. Your contact details, vehicles, and repair history stay locked strictly to your personal account."
+        description="Create your Entebbe Central Garage customer account near Kambarage / Nyerere Barracks in Lunyo, Entebbe, Uganda. Your contact details, vehicles, and repair history stay locked strictly to your personal account."
         currentPageLabel="Customer Sign-Up"
       />
 
@@ -33,7 +33,7 @@ export function RegisterPage() {
               <div className="space-y-6 lg:col-span-5">
                 <div className="rounded-lg border border-white/10 bg-[#121216] p-6 sm:p-7">
                   <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
-                    Lunyo Garage · Entebbe, Uganda
+                    Entebbe Central Garage · Entebbe, Uganda
                   </p>
                   <h2 className="font-display mt-2 text-2xl font-bold text-[#F5F3EE]">
                     Private Customer Registration
@@ -119,7 +119,9 @@ export function RegisterPage() {
                       aria-hidden="true"
                     />
                     <div className="text-sm">
-                      <p className="font-semibold text-[#F5F3EE]">Lunyo Garage Location</p>
+                      <p className="font-semibold text-[#F5F3EE]">
+                        Entebbe Central Garage Location
+                      </p>
                       <p className="mt-1 text-xs leading-relaxed text-[#A8A29E]">
                         Lunyo, Entebbe, Uganda (near Kambarage / Nyerere Barracks)
                       </p>

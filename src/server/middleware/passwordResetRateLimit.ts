@@ -1,18 +1,12 @@
 import type { NextFunction, Request, Response } from 'express';
 import { normalizePhone } from '../../shared/validation.ts';
-import { getDatabase } from '../db/database.ts';
+import { query } from '../db/database.ts';
 import { getNowEat } from '../utils/eatTime.ts';
+import { extractClientIp } from '../utils/sessionCookie.ts';
+import { consumeRateLimitBucket } from './rateLimitStore.ts';
 
 const MAX_RESET_REQUESTS_PER_WINDOW = 3;
 const RESET_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
-
-const ipBuckets = new Map<string, number[]>();
-const identifierBuckets = new Map<string, number[]>();
-
-function pruneWindow(timestamps: number[], nowMs: number): number[] {
-  const cutoff = nowMs - RESET_WINDOW_MS;
-  return timestamps.filter((ts) => ts > cutoff);
-}
 
 function resolveCanonicalResetKey(body: unknown): string | null {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -40,11 +34,10 @@ function resolveCanonicalResetKey(body: unknown): string | null {
   return `raw:${raw.toLowerCase()}`;
 }
 
-function logPasswordResetRateLimit(ip: string, identifierKey: string | null) {
+async function logPasswordResetRateLimit(ip: string, identifierKey: string | null): Promise<void> {
   try {
-    const db = getDatabase();
     const nowEat = getNowEat();
-    db.prepare(
+    await query(
       `INSERT INTO audit_logs (
         actor_user_id,
         target_customer_id,
@@ -53,61 +46,62 @@ function logPasswordResetRateLimit(ip: string, identifierKey: string | null) {
         ip_address,
         occurred_at_eat_iso,
         occurred_at_eat_display
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      null,
-      null,
-      'PASSWORD_RESET_RATE_LIMITED',
-      `Blocked excessive password reset request (>3 in 15 min) from ${ip}${identifierKey ? ` (${identifierKey})` : ''}.`,
-      ip,
-      nowEat.iso,
-      nowEat.display,
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        null,
+        null,
+        'PASSWORD_RESET_RATE_LIMITED',
+        `Blocked excessive password reset request (>3 in 15 min) from ${ip}${identifierKey ? ` (${identifierKey})` : ''}.`,
+        ip,
+        nowEat.iso,
+        nowEat.display,
+      ],
     );
   } catch {
     // Non-blocking audit log write
   }
 }
 
-export function passwordResetRateLimitMiddleware(
+export async function passwordResetRateLimitMiddleware(
   req: Request,
   res: Response,
   next: NextFunction,
-) {
-  const now = Date.now();
-  const ip = req.ip || 'unknown';
-  const identifierKey = resolveCanonicalResetKey(req.body);
+): Promise<void> {
+  try {
+    const ip = extractClientIp(req);
+    const identifierKey = resolveCanonicalResetKey(req.body);
 
-  const recentIp = pruneWindow(ipBuckets.get(ip) || [], now);
-  const recentIdentifier = identifierKey
-    ? pruneWindow(identifierBuckets.get(identifierKey) || [], now)
-    : [];
-
-  if (
-    recentIp.length >= MAX_RESET_REQUESTS_PER_WINDOW ||
-    (identifierKey !== null && recentIdentifier.length >= MAX_RESET_REQUESTS_PER_WINDOW)
-  ) {
-    const oldestRelevant = Math.min(
-      recentIp[0] ?? now,
-      recentIdentifier[0] ?? now,
+    const ipCheck = await consumeRateLimitBucket(
+      `reset-ip:${ip}`,
+      MAX_RESET_REQUESTS_PER_WINDOW,
+      RESET_WINDOW_MS,
     );
-    const retryAfterSec = Math.max(1, Math.ceil((oldestRelevant + RESET_WINDOW_MS - now) / 1000));
-    res.setHeader('Retry-After', String(retryAfterSec));
-    logPasswordResetRateLimit(ip, identifierKey);
 
-    res.status(429).json({
-      error:
-        'Too many password reset requests. For security, you can only submit up to 3 requests every 15 minutes. Please try again shortly.',
-    });
-    return;
+    const idCheck = identifierKey
+      ? await consumeRateLimitBucket(
+          `reset-id:${identifierKey}`,
+          MAX_RESET_REQUESTS_PER_WINDOW,
+          RESET_WINDOW_MS,
+        )
+      : null;
+
+    if (!ipCheck.allowed || (idCheck && !idCheck.allowed)) {
+      const retryAfterSec = Math.max(
+        ipCheck.allowed ? 1 : ipCheck.retryAfterSec,
+        idCheck && !idCheck.allowed ? idCheck.retryAfterSec : 1,
+      );
+      res.setHeader('Retry-After', String(retryAfterSec));
+      await logPasswordResetRateLimit(ip, identifierKey);
+
+      res.status(429).json({
+        error:
+          'Too many password reset requests. For security, you can only submit up to 3 requests every 15 minutes. Please try again shortly.',
+      });
+      return;
+    }
+
+    next();
+  } catch (error) {
+    next(error);
   }
-
-  recentIp.push(now);
-  ipBuckets.set(ip, recentIp);
-
-  if (identifierKey) {
-    recentIdentifier.push(now);
-    identifierBuckets.set(identifierKey, recentIdentifier);
-  }
-
-  next();
 }

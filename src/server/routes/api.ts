@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import {
   forgotPassword,
   getCurrentSession,
@@ -42,31 +42,36 @@ import {
   requireRole,
 } from '../middleware/ownershipGuard.ts';
 import { passwordResetRateLimitMiddleware } from '../middleware/passwordResetRateLimit.ts';
+import { consumeRateLimitBucket } from '../middleware/rateLimitStore.ts';
+import { extractClientIp } from '../utils/sessionCookie.ts';
 
-const authAttemptBuckets = new Map<string, { count: number; resetAtMs: number }>();
-
-function rateLimitAuth(maxAttempts: number, windowMs: number) {
+function asyncHandler(
+  fn: (req: Request, res: Response, next: NextFunction) => unknown | Promise<unknown>,
+): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
-    const key = `${req.ip || 'unknown'}:${req.path}`;
-    const now = Date.now();
-    const existing = authAttemptBuckets.get(key);
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
+}
 
-    if (!existing || now > existing.resetAtMs) {
-      authAttemptBuckets.set(key, { count: 1, resetAtMs: now + windowMs });
-      next();
-      return;
-    }
+function rateLimitAuth(maxAttempts: number, windowMs: number): RequestHandler {
+  return asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const ip = extractClientIp(req);
+    const check = await consumeRateLimitBucket(
+      `auth-route:${ip}:${req.path}`,
+      maxAttempts,
+      windowMs,
+    );
 
-    if (existing.count >= maxAttempts) {
+    if (!check.allowed) {
+      res.setHeader('Retry-After', String(check.retryAfterSec));
       res.status(429).json({
         error: 'Too many attempts from this connection. Please wait a minute and try again.',
       });
       return;
     }
 
-    existing.count += 1;
     next();
-  };
+  });
 }
 
 export function createApiRouter() {
@@ -81,153 +86,169 @@ export function createApiRouter() {
   });
 
   // Public registration, login, password reset & token-based email change confirmation endpoints
-  router.post('/auth/register', rateLimitAuth(25, 60_000), registerCustomer);
-  router.post('/auth/login', loginRateLimitMiddleware, loginCustomer);
-  router.post('/auth/forgot-password', passwordResetRateLimitMiddleware, forgotPassword);
-  router.post('/auth/reset-password/validate', rateLimitAuth(30, 60_000), validatePasswordResetToken);
-  router.post('/auth/reset-password', rateLimitAuth(20, 60_000), resetPassword);
-  router.post('/auth/verify-email-change', rateLimitAuth(25, 60_000), verifyCustomerEmailChange);
+  router.post('/auth/register', rateLimitAuth(25, 60_000), asyncHandler(registerCustomer));
+  router.post(
+    '/auth/login',
+    asyncHandler(loginRateLimitMiddleware),
+    asyncHandler(loginCustomer),
+  );
+  router.post(
+    '/auth/forgot-password',
+    asyncHandler(passwordResetRateLimitMiddleware),
+    asyncHandler(forgotPassword),
+  );
+  router.post(
+    '/auth/reset-password/validate',
+    rateLimitAuth(30, 60_000),
+    asyncHandler(validatePasswordResetToken),
+  );
+  router.post('/auth/reset-password', rateLimitAuth(20, 60_000), asyncHandler(resetPassword));
+  router.post(
+    '/auth/verify-email-change',
+    rateLimitAuth(25, 60_000),
+    asyncHandler(verifyCustomerEmailChange),
+  );
 
   // Authenticated session check & logout
-  router.get('/auth/session', requireAuth, getCurrentSession);
-  router.post('/auth/logout', requireAuth, logoutCustomer);
+  router.get('/auth/session', asyncHandler(requireAuth), asyncHandler(getCurrentSession));
+  router.post('/auth/logout', asyncHandler(requireAuth), asyncHandler(logoutCustomer));
 
-  // FR-10 Strictly Isolated Customer Routes (Profile, Vehicles, Service Requests, Appointments, Repair Jobs, Service History)
+  // FR-10 Strictly Isolated Customer Routes
   router.get(
     '/customers/:customerId',
-    requireAuth,
-    enforceCustomerOwnership('customerId'),
-    getCustomerPortalData,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceCustomerOwnership('customerId')),
+    asyncHandler(getCustomerPortalData),
   );
   router.patch(
     '/customers/:customerId',
-    requireAuth,
-    enforceCustomerOwnership('customerId'),
-    updateCustomerProfile,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceCustomerOwnership('customerId')),
+    asyncHandler(updateCustomerProfile),
   );
   router.post(
     '/customers/:customerId/email-change-request',
-    requireAuth,
-    enforceCustomerOwnership('customerId'),
-    requestCustomerEmailChange,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceCustomerOwnership('customerId')),
+    asyncHandler(requestCustomerEmailChange),
   );
   router.delete(
     '/customers/:customerId/email-change-request',
-    requireAuth,
-    enforceCustomerOwnership('customerId'),
-    cancelCustomerEmailChange,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceCustomerOwnership('customerId')),
+    asyncHandler(cancelCustomerEmailChange),
   );
 
   // Customer Vehicles
   router.post(
     '/customers/:customerId/vehicles',
-    requireAuth,
-    enforceCustomerOwnership('customerId'),
-    addCustomerVehicle,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceCustomerOwnership('customerId')),
+    asyncHandler(addCustomerVehicle),
   );
   router.get(
     '/vehicles/:vehicleId',
-    requireAuth,
-    enforceVehicleOwnership('vehicleId'),
-    getOwnedVehicle,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceVehicleOwnership('vehicleId')),
+    asyncHandler(getOwnedVehicle),
   );
   router.delete(
     '/vehicles/:vehicleId',
-    requireAuth,
-    enforceVehicleOwnership('vehicleId'),
-    deleteCustomerVehicle,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceVehicleOwnership('vehicleId')),
+    asyncHandler(deleteCustomerVehicle),
   );
 
   // Customer Service Requests
   router.get(
     '/customers/:customerId/service-requests',
-    requireAuth,
-    enforceCustomerOwnership('customerId'),
-    getCustomerServiceRequests,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceCustomerOwnership('customerId')),
+    asyncHandler(getCustomerServiceRequests),
   );
   router.post(
     '/customers/:customerId/service-requests',
-    requireAuth,
-    enforceCustomerOwnership('customerId'),
-    createCustomerServiceRequest,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceCustomerOwnership('customerId')),
+    asyncHandler(createCustomerServiceRequest),
   );
   router.get(
     '/service-requests/:requestId',
-    requireAuth,
-    enforceOwnedRecord('service_requests', 'requestId', 'service request'),
-    getOwnedServiceRequest,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceOwnedRecord('service_requests', 'requestId', 'service request')),
+    asyncHandler(getOwnedServiceRequest),
   );
   router.delete(
     '/service-requests/:requestId',
-    requireAuth,
-    enforceOwnedRecord('service_requests', 'requestId', 'service request'),
-    deleteOwnedServiceRequest,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceOwnedRecord('service_requests', 'requestId', 'service request')),
+    asyncHandler(deleteOwnedServiceRequest),
   );
 
   // Customer Appointment Requests
   router.get(
     '/customers/:customerId/appointments',
-    requireAuth,
-    enforceCustomerOwnership('customerId'),
-    getCustomerAppointments,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceCustomerOwnership('customerId')),
+    asyncHandler(getCustomerAppointments),
   );
   router.post(
     '/customers/:customerId/appointments',
-    requireAuth,
-    enforceCustomerOwnership('customerId'),
-    createCustomerAppointment,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceCustomerOwnership('customerId')),
+    asyncHandler(createCustomerAppointment),
   );
   router.get(
     '/appointments/:appointmentId',
-    requireAuth,
-    enforceOwnedRecord('appointment_requests', 'appointmentId', 'appointment request'),
-    getOwnedAppointment,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceOwnedRecord('appointment_requests', 'appointmentId', 'appointment request')),
+    asyncHandler(getOwnedAppointment),
   );
   router.delete(
     '/appointments/:appointmentId',
-    requireAuth,
-    enforceOwnedRecord('appointment_requests', 'appointmentId', 'appointment request'),
-    deleteOwnedAppointment,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceOwnedRecord('appointment_requests', 'appointmentId', 'appointment request')),
+    asyncHandler(deleteOwnedAppointment),
   );
 
   // Customer Repair Jobs & Service History
   router.get(
     '/customers/:customerId/repair-jobs',
-    requireAuth,
-    enforceCustomerOwnership('customerId'),
-    getCustomerRepairJobs,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceCustomerOwnership('customerId')),
+    asyncHandler(getCustomerRepairJobs),
   );
   router.get(
     '/repair-jobs/:jobId',
-    requireAuth,
-    enforceOwnedRecord('repair_jobs', 'jobId', 'repair job'),
-    getOwnedRepairJob,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceOwnedRecord('repair_jobs', 'jobId', 'repair job')),
+    asyncHandler(getOwnedRepairJob),
   );
   router.get(
     '/customers/:customerId/service-history',
-    requireAuth,
-    enforceCustomerOwnership('customerId'),
-    getCustomerServiceHistory,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceCustomerOwnership('customerId')),
+    asyncHandler(getCustomerServiceHistory),
   );
   router.get(
     '/service-history/:historyId',
-    requireAuth,
-    enforceOwnedRecord('service_history', 'historyId', 'service history'),
-    getOwnedServiceHistoryRecord,
+    asyncHandler(requireAuth),
+    asyncHandler(enforceOwnedRecord('service_history', 'historyId', 'service history')),
+    asyncHandler(getOwnedServiceHistoryRecord),
   );
 
   // Staff / Admin Protected Routes (Customers blocked with 403)
   router.get(
     '/staff/customers',
-    requireAuth,
-    requireRole('staff', 'admin'),
-    listCustomersForStaff,
+    asyncHandler(requireAuth),
+    asyncHandler(requireRole('staff', 'admin')),
+    asyncHandler(listCustomersForStaff),
   );
   router.get(
     '/admin/audit-logs',
-    requireAuth,
-    requireRole('staff', 'admin'),
-    listAuditLogsForAdmin,
+    asyncHandler(requireAuth),
+    asyncHandler(requireRole('staff', 'admin')),
+    asyncHandler(listAuditLogsForAdmin),
   );
 
   // Fallback for unknown API routes

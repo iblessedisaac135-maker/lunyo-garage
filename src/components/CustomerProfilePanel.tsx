@@ -192,9 +192,10 @@ export function CustomerProfilePanel({
     try {
       const response = await fetch(`/api/customers/${customer.id}`, {
         method: 'PATCH',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           full_name: fields.full_name,
@@ -272,9 +273,10 @@ export function CustomerProfilePanel({
     try {
       const response = await fetch(`/api/customers/${customer.id}/email-change-request`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           new_email: newEmail,
@@ -320,9 +322,8 @@ export function CustomerProfilePanel({
     try {
       const response = await fetch(`/api/customers/${customer.id}/email-change-request`, {
         method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
       if (response.ok) {
         setEmailNotice('Pending email change request cancelled.');

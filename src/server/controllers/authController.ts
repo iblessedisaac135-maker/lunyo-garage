@@ -1,5 +1,11 @@
-import type { Request, Response } from 'express';
-import { getDatabase, runInTransaction } from '../db/database.ts';
+import type { NextFunction, Request, Response } from 'express';
+import {
+  DatabaseNotConfiguredError,
+  isUniqueViolation,
+  query,
+  queryOne,
+  runInTransaction,
+} from '../db/database.ts';
 import {
   clearFailedLoginAttempts,
   recordFailedLoginAttempt,
@@ -14,6 +20,11 @@ import {
   verifyPassword,
 } from '../utils/password.ts';
 import {
+  clearSessionCookie,
+  extractClientIp,
+  setSessionCookie,
+} from '../utils/sessionCookie.ts';
+import {
   validateForgotPasswordRequest,
   validateLoginRequest,
   validateRegistrationRequest,
@@ -26,17 +37,17 @@ const GENERIC_FORGOT_PASSWORD_MESSAGE =
   'If an account matches those details, we have sent password reset instructions.';
 // Precomputed scrypt hash used solely for constant-time comparison when an account is not found
 const DUMMY_PASSWORD_HASH =
-  'scrypt$00112233445566778899aabbccddeeff$0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+  'scrypt$16384$8$1$00112233445566778899aabbccddeeff$0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
 interface ExistingUserRow {
-  id: number;
+  id: string | number;
   email: string;
   phone_e164: string;
 }
 
 interface LoginUserRow {
-  user_id: number;
-  customer_id: number | null;
+  user_id: string | number;
+  customer_id: string | number | null;
   account_code: string | null;
   full_name: string;
   email: string;
@@ -51,7 +62,11 @@ interface LoginUserRow {
   updated_at_eat_display: string;
 }
 
-export async function registerCustomer(req: Request, res: Response) {
+export async function registerCustomer(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const validation = validateRegistrationRequest(req.body);
   if (validation.valid === false) {
     res.status(400).json({
@@ -62,55 +77,53 @@ export async function registerCustomer(req: Request, res: Response) {
   }
 
   const { fullName, phoneE164, email, homeArea, password } = validation.data;
-  const db = getDatabase();
-
-  // Check duplicate canonical E.164 phone OR duplicate email upfront
-  const duplicateRow = db
-    .prepare(
-      'SELECT id, email, phone_e164 FROM users WHERE phone_e164 = ? OR email = ? LIMIT 1',
-    )
-    .get(phoneE164, email) as ExistingUserRow | undefined;
-
-  if (duplicateRow) {
-    const fieldErrors: Record<string, string> = {};
-    if (duplicateRow.phone_e164 === phoneE164) {
-      fieldErrors.phone =
-        'An account with this phone number already exists (local 07XX and +2567XX numbers share one account).';
-    }
-    if (duplicateRow.email === email) {
-      fieldErrors.email = 'An account with this email address already exists.';
-    }
-    res.status(409).json({
-      error: 'An account already exists with those contact details.',
-      fieldErrors,
-    });
-    return;
-  }
+  const clientIp = extractClientIp(req);
 
   try {
+    // Check duplicate canonical E.164 phone OR duplicate email upfront
+    const duplicateRow = await queryOne<ExistingUserRow>(
+      'SELECT id, email, phone_e164 FROM users WHERE phone_e164 = $1 OR email = $2 LIMIT 1',
+      [phoneE164, email],
+    );
+
+    if (duplicateRow) {
+      const fieldErrors: Record<string, string> = {};
+      if (duplicateRow.phone_e164 === phoneE164) {
+        fieldErrors.phone =
+          'An account with this phone number already exists (local 07XX and +2567XX numbers share one account).';
+      }
+      if (duplicateRow.email === email) {
+        fieldErrors.email = 'An account with this email address already exists.';
+      }
+      res.status(409).json({
+        error: 'An account already exists with those contact details.',
+        fieldErrors,
+      });
+      return;
+    }
+
     const passwordHash = await hashPassword(password);
     const nowEat = getNowEat();
     const { rawToken, tokenHash } = generateSessionToken();
     const expiresAtMs = Date.now() + SESSION_TTL_MS;
 
-    const created = runInTransaction((txDb) => {
+    const created = await runInTransaction(async (client) => {
       // Role and status are strictly server-controlled ('customer' / 'active')
-      const userInsert = txDb
-        .prepare(
-          `INSERT INTO users (
-            full_name,
-            email,
-            phone_e164,
-            password_hash,
-            role,
-            status,
-            created_at_eat_iso,
-            created_at_eat_display,
-            updated_at_eat_iso,
-            updated_at_eat_display
-          ) VALUES (?, ?, ?, ?, 'customer', 'active', ?, ?, ?, ?)`,
-        )
-        .run(
+      const userInsert = await client.query<{ id: string | number }>(
+        `INSERT INTO users (
+          full_name,
+          email,
+          phone_e164,
+          password_hash,
+          role,
+          status,
+          created_at_eat_iso,
+          created_at_eat_display,
+          updated_at_eat_iso,
+          updated_at_eat_display
+        ) VALUES ($1, $2, $3, $4, 'customer', 'active', $5, $6, $7, $8)
+        RETURNING id`,
+        [
           fullName,
           email,
           phoneE164,
@@ -119,27 +132,27 @@ export async function registerCustomer(req: Request, res: Response) {
           nowEat.display,
           nowEat.iso,
           nowEat.display,
-        );
+        ],
+      );
 
-      const userId = Number(userInsert.lastInsertRowid);
+      const userId = Number(userInsert.rows[0].id);
 
-      const customerInsert = txDb
-        .prepare(
-          `INSERT INTO customers (
-            account_code,
-            user_id,
-            full_name,
-            phone_e164,
-            email,
-            home_area,
-            created_at_eat_iso,
-            created_at_eat_display,
-            updated_at_eat_iso,
-            updated_at_eat_display
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          `LG-TEMP-${userId}`,
+      const customerInsert = await client.query<{ id: string | number }>(
+        `INSERT INTO customers (
+          account_code,
+          user_id,
+          full_name,
+          phone_e164,
+          email,
+          home_area,
+          created_at_eat_iso,
+          created_at_eat_display,
+          updated_at_eat_iso,
+          updated_at_eat_display
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        RETURNING id`,
+        [
+          `ECG-TEMP-${userId}`,
           userId,
           fullName,
           phoneE164,
@@ -149,48 +162,48 @@ export async function registerCustomer(req: Request, res: Response) {
           nowEat.display,
           nowEat.iso,
           nowEat.display,
-        );
+        ],
+      );
 
-      const customerId = Number(customerInsert.lastInsertRowid);
-      const accountCode = `LG-CUST-${String(customerId).padStart(4, '0')}`;
+      const customerId = Number(customerInsert.rows[0].id);
+      const accountCode = `ECG-CUST-${String(customerId).padStart(4, '0')}`;
 
-      txDb
-        .prepare('UPDATE customers SET account_code = ? WHERE id = ?')
-        .run(accountCode, customerId);
+      await client.query('UPDATE customers SET account_code = $1 WHERE id = $2', [
+        accountCode,
+        customerId,
+      ]);
 
-      txDb
-        .prepare(
-          `INSERT INTO sessions (
-            user_id,
-            customer_id,
-            token_hash,
-            expires_at_ms,
-            created_at_eat_iso
-          ) VALUES (?, ?, ?, ?, ?)`,
-        )
-        .run(userId, customerId, tokenHash, expiresAtMs, nowEat.iso);
+      await client.query(
+        `INSERT INTO sessions (
+          user_id,
+          customer_id,
+          token_hash,
+          expires_at_ms,
+          created_at_eat_iso
+        ) VALUES ($1, $2, $3, $4, $5)`,
+        [userId, customerId, tokenHash, expiresAtMs, nowEat.iso],
+      );
 
-      txDb
-        .prepare(
-          `INSERT INTO audit_logs (
-            actor_user_id,
-            target_customer_id,
-            action,
-            details,
-            ip_address,
-            occurred_at_eat_iso,
-            occurred_at_eat_display
-          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
+      await client.query(
+        `INSERT INTO audit_logs (
+          actor_user_id,
+          target_customer_id,
+          action,
+          details,
+          ip_address,
+          occurred_at_eat_iso,
+          occurred_at_eat_display
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
           userId,
           customerId,
           'CUSTOMER_REGISTERED',
           `Registered customer account ${accountCode} with phone ${phoneE164}.`,
-          req.ip || null,
+          clientIp,
           nowEat.iso,
           nowEat.display,
-        );
+        ],
+      );
 
       return {
         userId,
@@ -199,7 +212,9 @@ export async function registerCustomer(req: Request, res: Response) {
       };
     });
 
-    // Returned strictly AFTER transaction COMMIT succeeds
+    // Establish HttpOnly session cookie AND return confirmation strictly AFTER commit succeeds
+    setSessionCookie(req, res, rawToken, SESSION_TTL_MS);
+
     res.status(201).json({
       message: 'Account Created Successfully',
       token: rawToken,
@@ -219,8 +234,12 @@ export async function registerCustomer(req: Request, res: Response) {
       },
     });
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : '';
-    if (msg.includes('UNIQUE constraint failed')) {
+    if (error instanceof DatabaseNotConfiguredError) {
+      next(error);
+      return;
+    }
+
+    if (isUniqueViolation(error)) {
       res.status(409).json({
         error: 'An account with this phone number or email address already exists.',
         fieldErrors: {
@@ -237,7 +256,11 @@ export async function registerCustomer(req: Request, res: Response) {
   }
 }
 
-export async function loginCustomer(req: Request, res: Response) {
+export async function loginCustomer(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const validation = validateLoginRequest(req.body);
   if (validation.valid === false) {
     res.status(400).json({
@@ -248,144 +271,58 @@ export async function loginCustomer(req: Request, res: Response) {
   }
 
   const { identifierType, identifierValue, password } = validation.data;
-  const db = getDatabase();
+  const clientIp = extractClientIp(req);
 
-  const querySql =
-    identifierType === 'email'
-      ? `SELECT
-          u.id AS user_id,
-          c.id AS customer_id,
-          c.account_code,
-          COALESCE(c.full_name, u.full_name) AS full_name,
-          u.email,
-          u.phone_e164,
-          c.home_area,
-          u.password_hash,
-          u.role,
-          u.status,
-          COALESCE(c.created_at_eat_iso, u.created_at_eat_iso) AS created_at_eat_iso,
-          COALESCE(c.created_at_eat_display, u.created_at_eat_display) AS created_at_eat_display,
-          COALESCE(c.updated_at_eat_iso, u.updated_at_eat_iso) AS updated_at_eat_iso,
-          COALESCE(c.updated_at_eat_display, u.updated_at_eat_display) AS updated_at_eat_display
-        FROM users u
-        LEFT JOIN customers c ON c.user_id = u.id
-        WHERE u.email = ?
-        LIMIT 1`
-      : `SELECT
-          u.id AS user_id,
-          c.id AS customer_id,
-          c.account_code,
-          COALESCE(c.full_name, u.full_name) AS full_name,
-          u.email,
-          u.phone_e164,
-          c.home_area,
-          u.password_hash,
-          u.role,
-          u.status,
-          COALESCE(c.created_at_eat_iso, u.created_at_eat_iso) AS created_at_eat_iso,
-          COALESCE(c.created_at_eat_display, u.created_at_eat_display) AS created_at_eat_display,
-          COALESCE(c.updated_at_eat_iso, u.updated_at_eat_iso) AS updated_at_eat_iso,
-          COALESCE(c.updated_at_eat_display, u.updated_at_eat_display) AS updated_at_eat_display
-        FROM users u
-        LEFT JOIN customers c ON c.user_id = u.id
-        WHERE u.phone_e164 = ?
-        LIMIT 1`;
+  try {
+    const querySql =
+      identifierType === 'email'
+        ? `SELECT
+            u.id AS user_id,
+            c.id AS customer_id,
+            c.account_code,
+            COALESCE(c.full_name, u.full_name) AS full_name,
+            u.email,
+            u.phone_e164,
+            c.home_area,
+            u.password_hash,
+            u.role,
+            u.status,
+            COALESCE(c.created_at_eat_iso, u.created_at_eat_iso) AS created_at_eat_iso,
+            COALESCE(c.created_at_eat_display, u.created_at_eat_display) AS created_at_eat_display,
+            COALESCE(c.updated_at_eat_iso, u.updated_at_eat_iso) AS updated_at_eat_iso,
+            COALESCE(c.updated_at_eat_display, u.updated_at_eat_display) AS updated_at_eat_display
+          FROM users u
+          LEFT JOIN customers c ON c.user_id = u.id
+          WHERE u.email = $1
+          LIMIT 1`
+        : `SELECT
+            u.id AS user_id,
+            c.id AS customer_id,
+            c.account_code,
+            COALESCE(c.full_name, u.full_name) AS full_name,
+            u.email,
+            u.phone_e164,
+            c.home_area,
+            u.password_hash,
+            u.role,
+            u.status,
+            COALESCE(c.created_at_eat_iso, u.created_at_eat_iso) AS created_at_eat_iso,
+            COALESCE(c.created_at_eat_display, u.created_at_eat_display) AS created_at_eat_display,
+            COALESCE(c.updated_at_eat_iso, u.updated_at_eat_iso) AS updated_at_eat_iso,
+            COALESCE(c.updated_at_eat_display, u.updated_at_eat_display) AS updated_at_eat_display
+          FROM users u
+          LEFT JOIN customers c ON c.user_id = u.id
+          WHERE u.phone_e164 = $1
+          LIMIT 1`;
 
-  const row = db.prepare(querySql).get(identifierValue) as LoginUserRow | undefined;
+    const row = await queryOne<LoginUserRow>(querySql, [identifierValue]);
 
-  if (!row) {
-    // Perform dummy verification so timing matches valid-email checks
-    await verifyPassword(password, DUMMY_PASSWORD_HASH);
-    recordFailedLoginAttempt(req.ip, identifierValue);
+    if (!row) {
+      await verifyPassword(password, DUMMY_PASSWORD_HASH);
+      await recordFailedLoginAttempt(req, identifierValue);
 
-    const nowEat = getNowEat();
-    db.prepare(
-      `INSERT INTO audit_logs (
-        actor_user_id,
-        target_customer_id,
-        action,
-        details,
-        ip_address,
-        occurred_at_eat_iso,
-        occurred_at_eat_display
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      null,
-      null,
-      'LOGIN_FAILED',
-      `Failed sign-in attempt for unrecognized identifier '${identifierValue}'.`,
-      req.ip || null,
-      nowEat.iso,
-      nowEat.display,
-    );
-
-    res.status(401).json({
-      error: 'Invalid email or password.',
-      fieldErrors: {},
-    });
-    return;
-  }
-
-  const passwordValid = await verifyPassword(password, row.password_hash);
-  if (!passwordValid || row.status !== 'active') {
-    recordFailedLoginAttempt(req.ip, identifierValue);
-
-    const nowEat = getNowEat();
-    db.prepare(
-      `INSERT INTO audit_logs (
-        actor_user_id,
-        target_customer_id,
-        action,
-        details,
-        ip_address,
-        occurred_at_eat_iso,
-        occurred_at_eat_display
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      row.user_id,
-      row.customer_id,
-      'LOGIN_FAILED',
-      `Failed sign-in attempt for user #${row.user_id}.`,
-      req.ip || null,
-      nowEat.iso,
-      nowEat.display,
-    );
-
-    res.status(401).json({
-      error: 'Invalid email or password.',
-      fieldErrors: {},
-    });
-    return;
-  }
-
-  if (row.role === 'customer' && !row.customer_id) {
-    res.status(403).json({
-      error: 'Customer profile is not configured for this account.',
-    });
-    return;
-  }
-
-  clearFailedLoginAttempts(req.ip, identifierValue);
-
-  const nowEat = getNowEat();
-  const { rawToken, tokenHash } = generateSessionToken();
-  const expiresAtMs = Date.now() + SESSION_TTL_MS;
-
-  runInTransaction((txDb) => {
-    txDb
-      .prepare(
-        `INSERT INTO sessions (
-          user_id,
-          customer_id,
-          token_hash,
-          expires_at_ms,
-          created_at_eat_iso
-        ) VALUES (?, ?, ?, ?, ?)`,
-      )
-      .run(row.user_id, row.customer_id, tokenHash, expiresAtMs, nowEat.iso);
-
-    txDb
-      .prepare(
+      const nowEat = getNowEat();
+      await query(
         `INSERT INTO audit_logs (
           actor_user_id,
           target_customer_id,
@@ -394,91 +331,260 @@ export async function loginCustomer(req: Request, res: Response) {
           ip_address,
           occurred_at_eat_iso,
           occurred_at_eat_display
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        row.user_id,
-        row.customer_id,
-        row.role === 'customer' ? 'CUSTOMER_LOGIN' : 'STAFF_OR_ADMIN_LOGIN',
-        row.role === 'customer'
-          ? `Customer ${row.account_code} signed in.`
-          : `Authenticated ${row.role} user #${row.user_id} signed in.`,
-        req.ip || null,
-        nowEat.iso,
-        nowEat.display,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          null,
+          null,
+          'LOGIN_FAILED',
+          `Failed sign-in attempt for unrecognized identifier '${identifierValue}'.`,
+          clientIp,
+          nowEat.iso,
+          nowEat.display,
+        ],
       );
-  });
 
-  if (row.role !== 'customer') {
-    res.status(200).json({
-      message: 'Signed in.',
-      token: rawToken,
-      user: {
-        id: row.user_id,
-        fullName: row.full_name,
-        email: row.email,
-        phoneE164: row.phone_e164,
-        role: row.role,
-        status: row.status,
-      },
-      customer: null,
+      res.status(401).json({
+        error: 'Invalid email or password.',
+        fieldErrors: {},
+      });
+      return;
+    }
+
+    const userId = Number(row.user_id);
+    const customerId = row.customer_id !== null ? Number(row.customer_id) : null;
+
+    const passwordValid = await verifyPassword(password, row.password_hash);
+    if (!passwordValid || row.status !== 'active') {
+      await recordFailedLoginAttempt(req, identifierValue);
+
+      const nowEat = getNowEat();
+      await query(
+        `INSERT INTO audit_logs (
+          actor_user_id,
+          target_customer_id,
+          action,
+          details,
+          ip_address,
+          occurred_at_eat_iso,
+          occurred_at_eat_display
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          userId,
+          customerId,
+          'LOGIN_FAILED',
+          `Failed sign-in attempt for user #${userId}.`,
+          clientIp,
+          nowEat.iso,
+          nowEat.display,
+        ],
+      );
+
+      res.status(401).json({
+        error: 'Invalid email or password.',
+        fieldErrors: {},
+      });
+      return;
+    }
+
+    if (row.role === 'customer' && !customerId) {
+      res.status(403).json({
+        error: 'Customer profile is not configured for this account.',
+      });
+      return;
+    }
+
+    await clearFailedLoginAttempts(req, identifierValue);
+
+    const nowEat = getNowEat();
+    const { rawToken, tokenHash } = generateSessionToken();
+    const expiresAtMs = Date.now() + SESSION_TTL_MS;
+
+    await runInTransaction(async (client) => {
+      await client.query(
+        `INSERT INTO sessions (
+          user_id,
+          customer_id,
+          token_hash,
+          expires_at_ms,
+          created_at_eat_iso
+        ) VALUES ($1, $2, $3, $4, $5)`,
+        [userId, customerId, tokenHash, expiresAtMs, nowEat.iso],
+      );
+
+      await client.query(
+        `INSERT INTO audit_logs (
+          actor_user_id,
+          target_customer_id,
+          action,
+          details,
+          ip_address,
+          occurred_at_eat_iso,
+          occurred_at_eat_display
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          userId,
+          customerId,
+          row.role === 'customer' ? 'CUSTOMER_LOGIN' : 'STAFF_OR_ADMIN_LOGIN',
+          row.role === 'customer'
+            ? `Customer ${row.account_code} signed in.`
+            : `Authenticated ${row.role} user #${userId} signed in.`,
+          clientIp,
+          nowEat.iso,
+          nowEat.display,
+        ],
+      );
     });
-    return;
-  }
 
-  res.status(200).json({
-    message: 'Signed in successfully.',
-    token: rawToken,
-    customer: {
-      id: row.customer_id,
-      accountCode: row.account_code,
-      fullName: row.full_name,
-      phoneE164: row.phone_e164,
-      email: row.email,
-      homeArea: row.home_area,
-      role: 'customer',
-      status: 'active',
-      createdAtEatIso: row.created_at_eat_iso,
-      createdAtEatDisplay: row.created_at_eat_display,
-      updatedAtEatIso: row.updated_at_eat_iso,
-      updatedAtEatDisplay: row.updated_at_eat_display,
-    },
-  });
+    setSessionCookie(req, res, rawToken, SESSION_TTL_MS);
+
+    if (row.role !== 'customer') {
+      res.status(200).json({
+        message: 'Signed in.',
+        token: rawToken,
+        user: {
+          id: userId,
+          fullName: row.full_name,
+          email: row.email,
+          phoneE164: row.phone_e164,
+          role: row.role,
+          status: row.status,
+        },
+        customer: null,
+      });
+      return;
+    }
+
+    res.status(200).json({
+      message: 'Signed in successfully.',
+      token: rawToken,
+      customer: {
+        id: customerId,
+        accountCode: row.account_code,
+        fullName: row.full_name,
+        phoneE164: row.phone_e164,
+        email: row.email,
+        homeArea: row.home_area,
+        role: 'customer',
+        status: 'active',
+        createdAtEatIso: row.created_at_eat_iso,
+        createdAtEatDisplay: row.created_at_eat_display,
+        updatedAtEatIso: row.updated_at_eat_iso,
+        updatedAtEatDisplay: row.updated_at_eat_display,
+      },
+    });
+  } catch (error) {
+    if (error instanceof DatabaseNotConfiguredError) {
+      next(error);
+      return;
+    }
+    console.error('Login failed:', error);
+    res.status(500).json({
+      error: 'Unable to sign in right now. Please try again shortly.',
+    });
+  }
 }
 
-export function getCurrentSession(req: AuthenticatedRequest, res: Response) {
+export async function getCurrentSession(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const authUser = req.authUser;
   if (!authUser) {
     res.status(401).json({ error: 'Not authenticated.' });
     return;
   }
 
-  res.status(200).json({
-    authenticated: true,
-    user: {
-      userId: authUser.userId,
-      customerId: authUser.customerId,
-      accountCode: authUser.accountCode,
-      role: authUser.role,
-      status: authUser.status,
-      email: authUser.email,
-      phoneE164: authUser.phoneE164,
-    },
-  });
+  try {
+    let customerPayload: Record<string, unknown> | null = null;
+    if (authUser.role === 'customer' && authUser.customerId !== null) {
+      const profile = await queryOne<{
+        id: string | number;
+        account_code: string;
+        full_name: string;
+        phone_e164: string;
+        email: string;
+        home_area: string | null;
+        role: 'customer' | 'staff' | 'admin';
+        status: 'active' | 'suspended';
+        created_at_eat_iso: string;
+        created_at_eat_display: string;
+        updated_at_eat_iso: string;
+        updated_at_eat_display: string;
+      }>(
+        `SELECT
+          c.id,
+          c.account_code,
+          c.full_name,
+          c.phone_e164,
+          u.email,
+          c.home_area,
+          u.role,
+          u.status,
+          c.created_at_eat_iso,
+          c.created_at_eat_display,
+          c.updated_at_eat_iso,
+          c.updated_at_eat_display
+        FROM customers c
+        INNER JOIN users u ON u.id = c.user_id
+        WHERE c.id = $1
+        LIMIT 1`,
+        [authUser.customerId],
+      );
+
+      if (profile) {
+        customerPayload = {
+          id: Number(profile.id),
+          accountCode: profile.account_code,
+          fullName: profile.full_name,
+          phoneE164: profile.phone_e164,
+          email: profile.email,
+          homeArea: profile.home_area,
+          role: profile.role,
+          status: profile.status,
+          createdAtEatIso: profile.created_at_eat_iso,
+          createdAtEatDisplay: profile.created_at_eat_display,
+          updatedAtEatIso: profile.updated_at_eat_iso,
+          updatedAtEatDisplay: profile.updated_at_eat_display || profile.created_at_eat_display,
+        };
+      }
+    }
+
+    res.status(200).json({
+      authenticated: true,
+      user: {
+        userId: authUser.userId,
+        customerId: authUser.customerId,
+        accountCode: authUser.accountCode,
+        role: authUser.role,
+        status: authUser.status,
+        email: authUser.email,
+        phoneE164: authUser.phoneE164,
+      },
+      customer: customerPayload,
+    });
+  } catch (error) {
+    next(error);
+  }
 }
 
-export function logoutCustomer(req: AuthenticatedRequest, res: Response) {
+export async function logoutCustomer(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const authUser = req.authUser;
   const sessionTokenHash = req.sessionTokenHash;
   const nowEat = getNowEat();
+  const clientIp = extractClientIp(req);
 
-  if (sessionTokenHash) {
-    runInTransaction((txDb) => {
-      txDb.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sessionTokenHash);
+  try {
+    if (sessionTokenHash) {
+      await runInTransaction(async (client) => {
+        await client.query('DELETE FROM sessions WHERE token_hash = $1', [sessionTokenHash]);
 
-      if (authUser) {
-        txDb
-          .prepare(
+        if (authUser) {
+          await client.query(
             `INSERT INTO audit_logs (
               actor_user_id,
               target_customer_id,
@@ -487,24 +593,33 @@ export function logoutCustomer(req: AuthenticatedRequest, res: Response) {
               ip_address,
               occurred_at_eat_iso,
               occurred_at_eat_display
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          )
-          .run(
-            authUser.userId,
-            authUser.customerId,
-            authUser.role === 'customer' ? 'CUSTOMER_LOGOUT' : 'STAFF_OR_ADMIN_LOGOUT',
-            authUser.role === 'customer'
-              ? `Customer ${authUser.accountCode || '#' + authUser.customerId} signed out.`
-              : `Authenticated ${authUser.role} user #${authUser.userId} signed out.`,
-            req.ip || null,
-            nowEat.iso,
-            nowEat.display,
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            [
+              authUser.userId,
+              authUser.customerId,
+              authUser.role === 'customer' ? 'CUSTOMER_LOGOUT' : 'STAFF_OR_ADMIN_LOGOUT',
+              authUser.role === 'customer'
+                ? `Customer ${authUser.accountCode || '#' + authUser.customerId} signed out.`
+                : `Authenticated ${authUser.role} user #${authUser.userId} signed out.`,
+              clientIp,
+              nowEat.iso,
+              nowEat.display,
+            ],
           );
-      }
-    });
-  }
+        }
+      });
+    }
 
-  res.status(200).json({ message: 'You have been signed out securely.' });
+    clearSessionCookie(req, res);
+    res.status(200).json({ message: 'You have been signed out securely.' });
+  } catch (error) {
+    if (error instanceof DatabaseNotConfiguredError) {
+      next(error);
+      return;
+    }
+    clearSessionCookie(req, res);
+    next(error);
+  }
 }
 
 function maskResetIdentifier(type: 'email' | 'phone', value: string): string {
@@ -521,13 +636,22 @@ function resolvePublicBaseUrl(req: Request): string {
   if (configured && configured !== 'MY_APP_URL' && /^https?:\/\//i.test(configured)) {
     return configured.replace(/\/+$/, '');
   }
+  const netlifyUrl = process.env.URL?.trim();
+  if (netlifyUrl && /^https?:\/\//i.test(netlifyUrl)) {
+    return netlifyUrl.replace(/\/+$/, '');
+  }
   const forwardedProto = req.get('x-forwarded-proto')?.split(',')[0]?.trim();
-  const protocol = forwardedProto === 'https' || forwardedProto === 'http' ? forwardedProto : req.protocol;
+  const protocol =
+    forwardedProto === 'https' || forwardedProto === 'http' ? forwardedProto : req.protocol;
   const host = req.get('x-forwarded-host') || req.get('host') || 'localhost:3000';
   return `${protocol}://${host}`;
 }
 
-export async function forgotPassword(req: Request, res: Response) {
+export async function forgotPassword(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const validation = validateForgotPasswordRequest(req.body);
   if (validation.valid === false) {
     res.status(400).json({
@@ -538,50 +662,55 @@ export async function forgotPassword(req: Request, res: Response) {
   }
 
   const { identifierType, identifierValue } = validation.data;
-  const db = getDatabase();
-
-  const userRow = (
-    identifierType === 'email'
-      ? db
-          .prepare(
-            `SELECT u.id AS user_id, c.id AS customer_id, c.account_code, COALESCE(c.full_name, u.full_name) AS full_name, u.email, u.phone_e164, u.status
-             FROM users u
-             LEFT JOIN customers c ON c.user_id = u.id
-             WHERE u.email = ?
-             LIMIT 1`,
-          )
-          .get(identifierValue)
-      : db
-          .prepare(
-            `SELECT u.id AS user_id, c.id AS customer_id, c.account_code, COALESCE(c.full_name, u.full_name) AS full_name, u.email, u.phone_e164, u.status
-             FROM users u
-             LEFT JOIN customers c ON c.user_id = u.id
-             WHERE u.phone_e164 = ?
-             LIMIT 1`,
-          )
-          .get(identifierValue)
-  ) as
-    | {
-        user_id: number;
-        customer_id: number | null;
-        account_code: string | null;
-        full_name: string;
-        email: string;
-        phone_e164: string;
-        status: string;
-      }
-    | undefined;
-
-  if (!userRow || userRow.status !== 'active') {
-    // Perform equivalent token/hash work to keep timing uniform without leaking account existence
-    generateSessionToken();
-    res.status(200).json({
-      message: GENERIC_FORGOT_PASSWORD_MESSAGE,
-    });
-    return;
-  }
+  const clientIp = extractClientIp(req);
 
   try {
+    const userRow =
+      identifierType === 'email'
+        ? await queryOne<{
+            user_id: string | number;
+            customer_id: string | number | null;
+            account_code: string | null;
+            full_name: string;
+            email: string;
+            phone_e164: string;
+            status: string;
+          }>(
+            `SELECT u.id AS user_id, c.id AS customer_id, c.account_code, COALESCE(c.full_name, u.full_name) AS full_name, u.email, u.phone_e164, u.status
+             FROM users u
+             LEFT JOIN customers c ON c.user_id = u.id
+             WHERE u.email = $1
+             LIMIT 1`,
+            [identifierValue],
+          )
+        : await queryOne<{
+            user_id: string | number;
+            customer_id: string | number | null;
+            account_code: string | null;
+            full_name: string;
+            email: string;
+            phone_e164: string;
+            status: string;
+          }>(
+            `SELECT u.id AS user_id, c.id AS customer_id, c.account_code, COALESCE(c.full_name, u.full_name) AS full_name, u.email, u.phone_e164, u.status
+             FROM users u
+             LEFT JOIN customers c ON c.user_id = u.id
+             WHERE u.phone_e164 = $1
+             LIMIT 1`,
+            [identifierValue],
+          );
+
+    if (!userRow || userRow.status !== 'active') {
+      generateSessionToken();
+      res.status(200).json({
+        message: GENERIC_FORGOT_PASSWORD_MESSAGE,
+      });
+      return;
+    }
+
+    const userId = Number(userRow.user_id);
+    const customerId = userRow.customer_id !== null ? Number(userRow.customer_id) : null;
+
     const now = new Date();
     const nowEat = getNowEat(now);
     const expiresAtMs = now.getTime() + RESET_TOKEN_TTL_MS;
@@ -589,66 +718,62 @@ export async function forgotPassword(req: Request, res: Response) {
     const { rawToken, tokenHash } = generateSessionToken();
     const maskedIdentifier = maskResetIdentifier(identifierType, identifierValue);
 
-    runInTransaction((txDb) => {
-      // Invalidate any previous active reset tokens for this user so only the newest one is valid
-      txDb
-        .prepare(
-          `UPDATE password_reset_tokens
-           SET status = 'revoked'
-           WHERE user_id = ? AND status = 'active'`,
-        )
-        .run(userRow.user_id);
+    await runInTransaction(async (client) => {
+      await client.query(
+        `UPDATE password_reset_tokens
+         SET status = 'revoked'
+         WHERE user_id = $1 AND status = 'active'`,
+        [userId],
+      );
 
-      txDb
-        .prepare(
-          `INSERT INTO password_reset_tokens (
-            user_id,
-            customer_id,
-            channel,
-            identifier_masked,
-            token_hash,
-            status,
-            expires_at_ms,
-            expires_at_eat_display,
-            requested_ip,
-            created_at_eat_iso,
-            created_at_eat_display
-          ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          userRow.user_id,
-          userRow.customer_id,
+      await client.query(
+        `INSERT INTO password_reset_tokens (
+          user_id,
+          customer_id,
+          channel,
+          identifier_masked,
+          token_hash,
+          status,
+          expires_at_ms,
+          expires_at_eat_display,
+          requested_ip,
+          created_at_eat_iso,
+          created_at_eat_display
+        ) VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $8, $9, $10)`,
+        [
+          userId,
+          customerId,
           identifierType,
           maskedIdentifier,
           tokenHash,
           expiresAtMs,
           expiresEat.display,
-          req.ip || null,
+          clientIp,
           nowEat.iso,
           nowEat.display,
-        );
+        ],
+      );
 
-      txDb
-        .prepare(
-          `INSERT INTO audit_logs (
-            actor_user_id,
-            target_customer_id,
-            action,
-            details,
-            ip_address,
-            occurred_at_eat_iso,
-            occurred_at_eat_display
-          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          userRow.user_id,
-          userRow.customer_id,
+      await client.query(
+        `INSERT INTO audit_logs (
+          actor_user_id,
+          target_customer_id,
+          action,
+          details,
+          ip_address,
+          occurred_at_eat_iso,
+          occurred_at_eat_display
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          userId,
+          customerId,
           'PASSWORD_RESET_REQUESTED',
           `Issued single-use 15-minute password reset instructions via ${identifierType} (${maskedIdentifier}).`,
-          req.ip || null,
+          clientIp,
           nowEat.iso,
           nowEat.display,
-        );
+        ],
+      );
     });
 
     const resetUrl = `${resolvePublicBaseUrl(req)}/reset-password?token=${encodeURIComponent(rawToken)}`;
@@ -663,20 +788,34 @@ export async function forgotPassword(req: Request, res: Response) {
       requestedAtEatDisplay: nowEat.display,
       expiresAtEatDisplay: expiresEat.display,
     });
-  } catch (error) {
-    // Log gateway error internally without leaking account existence or internal errors to caller
-    console.error('Password reset notification warning:', error);
-  }
 
-  // Always return identical privacy-safe response
-  res.status(200).json({
-    message: GENERIC_FORGOT_PASSWORD_MESSAGE,
-  });
+    res.status(200).json({
+      message: GENERIC_FORGOT_PASSWORD_MESSAGE,
+    });
+  } catch (error) {
+    if (error instanceof DatabaseNotConfiguredError) {
+      next(error);
+      return;
+    }
+    console.error('Password reset notification warning:', error);
+    res.status(200).json({
+      message: GENERIC_FORGOT_PASSWORD_MESSAGE,
+    });
+  }
 }
 
-export function validatePasswordResetToken(req: Request, res: Response) {
+export async function validatePasswordResetToken(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const rawToken = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
-  if (!rawToken || rawToken.length < 20 || rawToken.length > 256 || !/^[A-Za-z0-9_-]+$/.test(rawToken)) {
+  if (
+    !rawToken ||
+    rawToken.length < 20 ||
+    rawToken.length > 256 ||
+    !/^[A-Za-z0-9_-]+$/.test(rawToken)
+  ) {
     res.status(400).json({
       valid: false,
       error:
@@ -685,51 +824,57 @@ export function validatePasswordResetToken(req: Request, res: Response) {
     return;
   }
 
-  const tokenHash = hashSessionToken(rawToken);
-  const db = getDatabase();
-  const row = db
-    .prepare(
+  try {
+    const tokenHash = hashSessionToken(rawToken);
+    const row = await queryOne<{
+      id: string | number;
+      status: string;
+      expires_at_ms: string | number;
+      expires_at_eat_display: string;
+      used_at_eat_iso: string | null;
+    }>(
       `SELECT id, status, expires_at_ms, expires_at_eat_display, used_at_eat_iso
        FROM password_reset_tokens
-       WHERE token_hash = ?
+       WHERE token_hash = $1
        LIMIT 1`,
-    )
-    .get(tokenHash) as
-    | {
-        id: number;
-        status: string;
-        expires_at_ms: number;
-        expires_at_eat_display: string;
-        used_at_eat_iso: string | null;
-      }
-    | undefined;
+      [tokenHash],
+    );
 
-  if (!row || row.status !== 'active' || row.used_at_eat_iso !== null) {
-    res.status(400).json({
-      valid: false,
-      error:
-        'This password reset link or code has already been used or cancelled. Please request a new password reset.',
+    if (!row || row.status !== 'active' || row.used_at_eat_iso !== null) {
+      res.status(400).json({
+        valid: false,
+        error:
+          'This password reset link or code has already been used or cancelled. Please request a new password reset.',
+      });
+      return;
+    }
+
+    if (Date.now() > Number(row.expires_at_ms)) {
+      await query("UPDATE password_reset_tokens SET status = 'revoked' WHERE id = $1", [
+        Number(row.id),
+      ]);
+      res.status(400).json({
+        valid: false,
+        error:
+          'This password reset link or code has expired after its 15-minute limit. Please request a new one.',
+      });
+      return;
+    }
+
+    res.status(200).json({
+      valid: true,
+      expiresAtEatDisplay: row.expires_at_eat_display,
     });
-    return;
+  } catch (error) {
+    next(error);
   }
-
-  if (Date.now() > row.expires_at_ms) {
-    db.prepare("UPDATE password_reset_tokens SET status = 'revoked' WHERE id = ?").run(row.id);
-    res.status(400).json({
-      valid: false,
-      error:
-        'This password reset link or code has expired after its 15-minute limit. Please request a new one.',
-    });
-    return;
-  }
-
-  res.status(200).json({
-    valid: true,
-    expiresAtEatDisplay: row.expires_at_eat_display,
-  });
 }
 
-export async function resetPassword(req: Request, res: Response) {
+export async function resetPassword(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const validation = validateResetPasswordRequest(req.body);
   if (validation.valid === false) {
     res.status(400).json({
@@ -741,10 +886,18 @@ export async function resetPassword(req: Request, res: Response) {
 
   const { token, newPassword } = validation.data;
   const tokenHash = hashSessionToken(token);
-  const db = getDatabase();
+  const clientIp = extractClientIp(req);
 
-  const tokenRow = db
-    .prepare(
+  try {
+    const tokenRow = await queryOne<{
+      id: string | number;
+      user_id: string | number;
+      customer_id: string | number | null;
+      status: string;
+      expires_at_ms: string | number;
+      used_at_eat_iso: string | null;
+      user_status: string;
+    }>(
       `SELECT
         prt.id,
         prt.user_id,
@@ -755,121 +908,112 @@ export async function resetPassword(req: Request, res: Response) {
         u.status AS user_status
        FROM password_reset_tokens prt
        INNER JOIN users u ON u.id = prt.user_id
-       WHERE prt.token_hash = ?
+       WHERE prt.token_hash = $1
        LIMIT 1`,
-    )
-    .get(tokenHash) as
-    | {
-        id: number;
-        user_id: number;
-        customer_id: number | null;
-        status: string;
-        expires_at_ms: number;
-        used_at_eat_iso: string | null;
-        user_status: string;
-      }
-    | undefined;
+      [tokenHash],
+    );
 
-  if (!tokenRow || tokenRow.status !== 'active' || tokenRow.used_at_eat_iso !== null) {
-    res.status(400).json({
-      error:
-        'This password reset link or code is invalid or has already been used. Please request a new password reset.',
-      fieldErrors: {
-        token: 'Reset link or code has already been used or is invalid.',
-      },
-    });
-    return;
-  }
+    if (!tokenRow || tokenRow.status !== 'active' || tokenRow.used_at_eat_iso !== null) {
+      res.status(400).json({
+        error:
+          'This password reset link or code is invalid or has already been used. Please request a new password reset.',
+        fieldErrors: {
+          token: 'Reset link or code has already been used or is invalid.',
+        },
+      });
+      return;
+    }
 
-  if (Date.now() > tokenRow.expires_at_ms) {
-    db.prepare("UPDATE password_reset_tokens SET status = 'revoked' WHERE id = ?").run(tokenRow.id);
-    res.status(400).json({
-      error:
-        'This password reset link or code has expired after its 15-minute limit. Please request a new one.',
-      fieldErrors: {
-        token: 'Reset link or code expired. Please request a new one.',
-      },
-    });
-    return;
-  }
+    const tokenId = Number(tokenRow.id);
+    const userId = Number(tokenRow.user_id);
+    const customerId = tokenRow.customer_id !== null ? Number(tokenRow.customer_id) : null;
 
-  if (tokenRow.user_status !== 'active') {
-    res.status(403).json({
-      error: 'This account is currently suspended or inactive.',
-    });
-    return;
-  }
+    if (Date.now() > Number(tokenRow.expires_at_ms)) {
+      await query("UPDATE password_reset_tokens SET status = 'revoked' WHERE id = $1", [tokenId]);
+      res.status(400).json({
+        error:
+          'This password reset link or code has expired after its 15-minute limit. Please request a new one.',
+        fieldErrors: {
+          token: 'Reset link or code expired. Please request a new one.',
+        },
+      });
+      return;
+    }
 
-  try {
+    if (tokenRow.user_status !== 'active') {
+      res.status(403).json({
+        error: 'This account is currently suspended or inactive.',
+      });
+      return;
+    }
+
     const newPasswordHash = await hashPassword(newPassword);
     const nowEat = getNowEat();
     const currentMs = Date.now();
 
-    runInTransaction((txDb) => {
+    await runInTransaction(async (client) => {
       // Atomic single-use consume check inside transaction prevents concurrent double-use
-      const consumeResult = txDb
-        .prepare(
-          `UPDATE password_reset_tokens
-           SET status = 'used',
-               used_at_eat_iso = ?,
-               used_at_eat_display = ?
-           WHERE id = ?
-             AND status = 'active'
-             AND used_at_eat_iso IS NULL
-             AND expires_at_ms >= ?`,
-        )
-        .run(nowEat.iso, nowEat.display, tokenRow.id, currentMs);
+      const consumeResult = await client.query(
+        `UPDATE password_reset_tokens
+         SET status = 'used',
+             used_at_eat_iso = $1,
+             used_at_eat_display = $2
+         WHERE id = $3
+           AND status = 'active'
+           AND used_at_eat_iso IS NULL
+           AND expires_at_ms >= $4`,
+        [nowEat.iso, nowEat.display, tokenId, currentMs],
+      );
 
-      if (consumeResult.changes !== 1) {
+      if ((consumeResult.rowCount ?? 0) !== 1) {
         throw new Error('TOKEN_ALREADY_CONSUMED_OR_EXPIRED');
       }
 
       // Permanently revoke any remaining active reset tokens for this user
-      txDb
-        .prepare(
-          `UPDATE password_reset_tokens
-           SET status = 'revoked'
-           WHERE user_id = ? AND id != ? AND status = 'active'`,
-        )
-        .run(tokenRow.user_id, tokenRow.id);
+      await client.query(
+        `UPDATE password_reset_tokens
+         SET status = 'revoked'
+         WHERE user_id = $1 AND id != $2 AND status = 'active'`,
+        [userId, tokenId],
+      );
 
       // Update encrypted password hash
-      txDb
-        .prepare(
-          `UPDATE users
-           SET password_hash = ?,
-               updated_at_eat_iso = ?,
-               updated_at_eat_display = ?
-           WHERE id = ?`,
-        )
-        .run(newPasswordHash, nowEat.iso, nowEat.display, tokenRow.user_id);
+      await client.query(
+        `UPDATE users
+         SET password_hash = $1,
+             updated_at_eat_iso = $2,
+             updated_at_eat_display = $3
+         WHERE id = $4`,
+        [newPasswordHash, nowEat.iso, nowEat.display, userId],
+      );
 
       // Log customer out of ALL old devices immediately
-      txDb.prepare('DELETE FROM sessions WHERE user_id = ?').run(tokenRow.user_id);
+      await client.query('DELETE FROM sessions WHERE user_id = $1', [userId]);
 
       // Record password change in audit log in Uganda EAT time
-      txDb
-        .prepare(
-          `INSERT INTO audit_logs (
-            actor_user_id,
-            target_customer_id,
-            action,
-            details,
-            ip_address,
-            occurred_at_eat_iso,
-            occurred_at_eat_display
-          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          tokenRow.user_id,
-          tokenRow.customer_id,
+      await client.query(
+        `INSERT INTO audit_logs (
+          actor_user_id,
+          target_customer_id,
+          action,
+          details,
+          ip_address,
+          occurred_at_eat_iso,
+          occurred_at_eat_display
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          userId,
+          customerId,
           'PASSWORD_RESET_COMPLETED',
           'Password changed safely via one-time reset verification; all previous sessions revoked.',
-          req.ip || null,
+          clientIp,
           nowEat.iso,
           nowEat.display,
-        );
+        ],
+      );
     });
+
+    clearSessionCookie(req, res);
 
     // Returned strictly AFTER transaction COMMIT succeeds
     res.status(200).json({
@@ -877,6 +1021,11 @@ export async function resetPassword(req: Request, res: Response) {
       updatedAtEatDisplay: nowEat.display,
     });
   } catch (error) {
+    if (error instanceof DatabaseNotConfiguredError) {
+      next(error);
+      return;
+    }
+
     const msg = error instanceof Error ? error.message : '';
     if (msg === 'TOKEN_ALREADY_CONSUMED_OR_EXPIRED') {
       res.status(400).json({

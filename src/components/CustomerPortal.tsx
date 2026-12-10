@@ -151,11 +151,10 @@ export function CustomerPortal({
     setLoadError(null);
     try {
       const response = await fetch(`/api/customers/${initialCustomer.id}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         if (response.status === 401) {
           if (onSessionExpired) {
@@ -220,9 +219,10 @@ export function CustomerPortal({
     try {
       const response = await fetch(`/api/customers/${customer.id}/vehicles`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           plate_number: plateNumber,
@@ -231,7 +231,7 @@ export function CustomerPortal({
           notes: vehicleNotes,
         }),
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         setVehicleError(
@@ -260,9 +260,8 @@ export function CustomerPortal({
     try {
       const response = await fetch(`/api/vehicles/${vehicleId}`, {
         method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
       if (response.ok) {
         await loadPortal();
@@ -280,9 +279,10 @@ export function CustomerPortal({
     try {
       const response = await fetch(`/api/customers/${customer.id}/service-requests`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           vehicle_id: srVehicleId ? Number(srVehicleId) : null,
@@ -290,7 +290,7 @@ export function CustomerPortal({
           description: srDescription,
         }),
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         setSrError(
           data?.fieldErrors?.service_type ||
@@ -317,9 +317,8 @@ export function CustomerPortal({
     try {
       const response = await fetch(`/api/service-requests/${requestId}`, {
         method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
       if (response.ok) {
         await loadPortal();
@@ -337,9 +336,10 @@ export function CustomerPortal({
     try {
       const response = await fetch(`/api/customers/${customer.id}/appointments`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           vehicle_id: apVehicleId ? Number(apVehicleId) : null,
@@ -348,7 +348,7 @@ export function CustomerPortal({
           reason: apReason,
         }),
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         setApError(
           data?.fieldErrors?.preferred_date ||
@@ -377,9 +377,8 @@ export function CustomerPortal({
     try {
       const response = await fetch(`/api/appointments/${appointmentId}`, {
         method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
       if (response.ok) {
         await loadPortal();
@@ -395,11 +394,10 @@ export function CustomerPortal({
     const otherCustomerId = customer.id + 1;
     try {
       const response = await fetch(`/api/customers/${otherCustomerId}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       setPrivacyCheckResult({
         status: response.status,
         message: data?.error || 'Server denied access to another customer account.',
@@ -682,7 +680,8 @@ export function CustomerPortal({
               <p className="text-sm text-[#A8A29E]">Loading your vehicles...</p>
             ) : vehicles.length === 0 ? (
               <div className="rounded-md border border-dashed border-white/15 bg-[#0A0A0D] p-5 text-sm text-[#A8A29E]">
-                No vehicles registered yet. Add your car above so Lunyo Garage technicians can link
+                No vehicles registered yet. Add your car above so Entebbe Central Garage
+                technicians can link
                 inspection notes directly to your private account.
               </div>
             ) : (
@@ -1025,7 +1024,7 @@ export function CustomerPortal({
             {serviceHistory.length === 0 ? (
               <p className="mt-5 text-sm leading-relaxed text-[#A8A29E]">
                 Completed inspection and repair logs for your vehicles will appear here once
-                recorded at Lunyo Garage.
+                recorded at Entebbe Central Garage.
               </p>
             ) : (
               <ul className="mt-4 divide-y divide-white/10">

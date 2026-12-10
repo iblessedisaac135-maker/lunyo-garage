@@ -55,11 +55,11 @@ export const ROUTE_META: Record<PageRoute, { title: string; navLabel: string }> 
     navLabel: 'Customer Sign-Up',
   },
   '/forgot-password': {
-    title: 'Forgot Password | Lunyo Garage',
+    title: 'Forgot Password | Entebbe Central Garage',
     navLabel: 'Forgot Password',
   },
   '/reset-password': {
-    title: 'Set New Password | Lunyo Garage',
+    title: 'Set New Password | Entebbe Central Garage',
     navLabel: 'Set New Password',
   },
   '/dashboard': {

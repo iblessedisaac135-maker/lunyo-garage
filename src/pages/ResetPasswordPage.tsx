@@ -206,7 +206,7 @@ export function ResetPasswordPage() {
       }
     } catch {
       setBannerError(
-        'Could not reach the Lunyo Garage server. Please check your connection and try again.',
+        'Could not reach the Entebbe Central Garage server. Please check your connection and try again.',
       );
     } finally {
       setSubmitting(false);
@@ -216,9 +216,9 @@ export function ResetPasswordPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Lunyo Garage · Security Update"
+        eyebrow="Entebbe Central Garage · Security Update"
         title="Set New Password"
-        description="Verify your one-time reset link or code and create a strong new password for your Lunyo Garage account."
+        description="Verify your one-time reset link or code and create a strong new password for your Entebbe Central Garage account."
         currentPageLabel="Set New Password"
       />
 

@@ -8,12 +8,15 @@ import {
   extractSessionToken,
 } from '../utils/sessionCookie.ts';
 
-export type UserRole = 'customer' | 'staff' | 'admin';
+export type UserRole = 'customer' | 'mechanic' | 'manager' | 'admin' | 'staff';
+
+const VALID_ROLES = new Set<UserRole>(['customer', 'mechanic', 'manager', 'admin', 'staff']);
 
 export interface AuthenticatedUser {
   userId: number;
   customerId: number | null;
   accountCode: string | null;
+  fullName: string;
   role: UserRole;
   status: 'active';
   phoneE164: string;
@@ -33,6 +36,7 @@ interface SessionLookupRow {
   user_id: string | number;
   customer_id: string | number | null;
   account_code: string | null;
+  full_name: string;
   role: string;
   status: string;
   phone_e164: string;
@@ -54,8 +58,8 @@ const OWNED_TABLE_QUERIES: Record<OwnedRecordTable, string> = {
   service_history: 'SELECT id, customer_id FROM service_history WHERE id = $1 LIMIT 1',
 };
 
-async function writeAccessDeniedAudit(
-  actorUserId: number,
+export async function writeSecurityAuditLog(
+  actorUserId: number | null,
   targetCustomerId: number | null,
   action: string,
   details: string,
@@ -120,6 +124,7 @@ export async function requireAuth(
         u.id AS user_id,
         c.id AS customer_id,
         c.account_code,
+        COALESCE(c.full_name, u.full_name) AS full_name,
         u.role,
         u.status,
         u.phone_e164,
@@ -151,11 +156,8 @@ export async function requireAuth(
       return;
     }
 
-    if (
-      sessionRow.role !== 'customer' &&
-      sessionRow.role !== 'staff' &&
-      sessionRow.role !== 'admin'
-    ) {
+    const normalizedRole = sessionRow.role as UserRole;
+    if (!VALID_ROLES.has(normalizedRole)) {
       res.status(403).json({ error: 'Unrecognized account role.' });
       return;
     }
@@ -163,7 +165,7 @@ export async function requireAuth(
     const userId = Number(sessionRow.user_id);
     const customerId = sessionRow.customer_id !== null ? Number(sessionRow.customer_id) : null;
 
-    if (sessionRow.role === 'customer' && !customerId) {
+    if (normalizedRole === 'customer' && !customerId) {
       res.status(403).json({ error: 'Customer profile mapping is missing.' });
       return;
     }
@@ -172,7 +174,8 @@ export async function requireAuth(
       userId,
       customerId,
       accountCode: sessionRow.account_code,
-      role: sessionRow.role,
+      fullName: sessionRow.full_name,
+      role: normalizedRole,
       status: 'active',
       phoneE164: sessionRow.phone_e164,
       email: sessionRow.email,
@@ -186,7 +189,7 @@ export async function requireAuth(
 }
 
 /**
- * Role-based access control guard separating customer accounts from staff/admin functions.
+ * Role-based access control guard separating customer, mechanic, manager, and administrator permissions.
  */
 export function requireRole(...allowedRoles: UserRole[]) {
   return async (
@@ -202,17 +205,17 @@ export function requireRole(...allowedRoles: UserRole[]) {
       }
 
       if (!allowedRoles.includes(authUser.role)) {
-        await writeAccessDeniedAudit(
+        await writeSecurityAuditLog(
           authUser.userId,
           authUser.customerId,
           'ACCESS_DENIED_ROLE',
-          `Blocked role '${authUser.role}' from accessing staff/admin resource ${req.originalUrl}.`,
+          `Blocked role '${authUser.role}' from accessing protected resource ${req.originalUrl}.`,
           extractClientIp(req),
         );
 
         res.status(403).json({
           error:
-            'Access denied. Staff or administrator authorization is required for this resource.',
+            'Access denied. You do not have permission to perform this operation.',
         });
         return;
       }
@@ -258,7 +261,7 @@ export function enforceCustomerOwnership(paramName: string = 'customerId') {
       }
 
       if (requestedCustomerId !== authUser.customerId) {
-        await writeAccessDeniedAudit(
+        await writeSecurityAuditLog(
           authUser.userId,
           requestedCustomerId,
           'ACCESS_DENIED_OWNERSHIP',
@@ -326,7 +329,7 @@ export function enforceOwnedRecord(
 
       const ownerCustomerId = Number(recordRow.customer_id);
       if (ownerCustomerId !== authUser.customerId) {
-        await writeAccessDeniedAudit(
+        await writeSecurityAuditLog(
           authUser.userId,
           ownerCustomerId,
           'ACCESS_DENIED_RECORD_OWNERSHIP',
@@ -352,4 +355,94 @@ export function enforceOwnedRecord(
  */
 export function enforceVehicleOwnership(paramName: string = 'vehicleId') {
   return enforceOwnedRecord('vehicles', paramName, 'vehicle');
+}
+
+/**
+ * Enforces mechanic vs management authorization on workshop repair job cards:
+ * - Administrators and Managers ('admin', 'manager', 'staff') can inspect/update any job card.
+ * - Mechanics ('mechanic') can ONLY inspect/update job cards explicitly assigned to them.
+ * - Customers are blocked from workshop operations endpoints (must use customer-isolated routes).
+ */
+export function enforceMechanicJobAccess(paramName: string = 'jobId') {
+  return async (
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const authUser = req.authUser;
+      if (!authUser) {
+        res.status(401).json({ error: 'Authentication required.' });
+        return;
+      }
+
+      const jobId = Number(req.params[paramName]);
+      if (!Number.isInteger(jobId) || jobId <= 0) {
+        res.status(400).json({ error: 'Invalid repair job card reference.' });
+        return;
+      }
+
+      if (authUser.role === 'customer') {
+        await writeSecurityAuditLog(
+          authUser.userId,
+          authUser.customerId,
+          'ACCESS_DENIED_ROLE',
+          `Blocked customer account from accessing workshop job card #${jobId}.`,
+          extractClientIp(req),
+        );
+        res.status(403).json({ error: 'Access denied. Workshop authorization required.' });
+        return;
+      }
+
+      const jobRow = await queryOne<{
+        id: string | number;
+        customer_id: string | number;
+        assigned_mechanic_user_id: string | number | null;
+      }>(
+        'SELECT id, customer_id, assigned_mechanic_user_id FROM repair_jobs WHERE id = $1 LIMIT 1',
+        [jobId],
+      );
+
+      if (!jobRow) {
+        res.status(404).json({ error: 'Repair job card not found.' });
+        return;
+      }
+
+      if (
+        authUser.role === 'admin' ||
+        authUser.role === 'manager' ||
+        authUser.role === 'staff'
+      ) {
+        next();
+        return;
+      }
+
+      if (authUser.role === 'mechanic') {
+        const assignedId =
+          jobRow.assigned_mechanic_user_id !== null
+            ? Number(jobRow.assigned_mechanic_user_id)
+            : null;
+        if (assignedId !== authUser.userId) {
+          await writeSecurityAuditLog(
+            authUser.userId,
+            Number(jobRow.customer_id),
+            'ACCESS_DENIED_MECHANIC_JOB',
+            `Blocked mechanic user #${authUser.userId} from accessing unassigned job card #${jobId}.`,
+            extractClientIp(req),
+          );
+          res.status(403).json({
+            error:
+              'Access denied. Mechanics can only view or update repair job cards assigned to them.',
+          });
+          return;
+        }
+        next();
+        return;
+      }
+
+      res.status(403).json({ error: 'Access denied.' });
+    } catch (error) {
+      next(error);
+    }
+  };
 }

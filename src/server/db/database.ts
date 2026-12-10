@@ -85,6 +85,27 @@ function resolveSchemaSqlPath(): string {
   throw new Error('Could not locate database/schema.postgres.sql');
 }
 
+function resolveMigrationSqlPaths(): string[] {
+  const currentDir = resolveCurrentDir();
+  const dirCandidates = [
+    path.resolve(process.cwd(), 'database', 'migrations'),
+    path.resolve(currentDir, '..', '..', '..', 'database', 'migrations'),
+    '/var/task/database/migrations',
+  ];
+
+  for (const dir of dirCandidates) {
+    if (fs.existsSync(dir)) {
+      return fs
+        .readdirSync(dir)
+        .filter((file) => file.endsWith('.sql'))
+        .sort()
+        .map((file) => path.join(dir, file));
+    }
+  }
+
+  return [];
+}
+
 export function isDatabaseConfigured(): boolean {
   return customTestPool !== null || resolveConnectionString() !== null;
 }
@@ -129,12 +150,19 @@ export async function ensureDatabaseSchema(): Promise<void> {
     try {
       const pool = getPool();
       const schemaSql = fs.readFileSync(resolveSchemaSqlPath(), 'utf8');
+      const migrationPaths = resolveMigrationSqlPaths();
       client = await pool.connect();
 
       await client.query('BEGIN');
       // Advisory lock prevents race conditions when concurrent serverless cold starts run DDL
       await client.query('SELECT pg_advisory_xact_lock(74829103)');
       await client.query(schemaSql);
+      for (const migrationPath of migrationPaths) {
+        const migrationSql = fs.readFileSync(migrationPath, 'utf8');
+        if (migrationSql.trim()) {
+          await client.query(migrationSql);
+        }
+      }
       await client.query('COMMIT');
     } catch (error) {
       if (client) {

@@ -2,6 +2,7 @@ import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { DatabaseNotConfiguredError } from './db/database.ts';
 import { createApiRouter } from './routes/api.ts';
+import { enforceSameOriginCookieMutation } from './middleware/originGuard.ts';
 
 export function createApiApp() {
   const app = express();
@@ -24,6 +25,8 @@ export function createApiApp() {
     }
     next(err);
   });
+
+  app.use(enforceSameOriginCookieMutation);
 
   const apiRouter = createApiRouter();
   app.use('/api', apiRouter);

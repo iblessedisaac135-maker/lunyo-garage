@@ -8,7 +8,7 @@
 
 [functions]
   node_bundler = "esbuild"
-  included_files = ["database/schema.postgres.sql"]
+  included_files = ["database/schema.postgres.sql", "database/migrations/*.sql"]
 
 [[redirects]]
   from = "/api/*"

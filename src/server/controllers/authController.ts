@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import {
   DatabaseNotConfiguredError,
@@ -30,6 +31,7 @@ import {
   validateRegistrationRequest,
   validateResetPasswordRequest,
 } from '../validators/customerValidator.ts';
+import { validateAdminBootstrapRequest } from '../validators/staffValidator.ts';
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000; // 15 minutes

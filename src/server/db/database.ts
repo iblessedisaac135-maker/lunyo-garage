@@ -1,6 +1,25 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
+
+function resolveCurrentDir(): string {
+  try {
+    if (typeof __dirname === 'string' && __dirname) {
+      return __dirname;
+    }
+  } catch {
+    // Ignore when __dirname is not defined in ESM
+  }
+  try {
+    if (typeof import.meta !== 'undefined' && import.meta.url) {
+      return path.dirname(fileURLToPath(import.meta.url));
+    }
+  } catch {
+    // Fallback below
+  }
+  return process.cwd();
+}
 
 export class DatabaseNotConfiguredError extends Error {
   constructor(
@@ -50,9 +69,10 @@ function resolveSslOption(connectionString: string): false | { rejectUnauthorize
 }
 
 function resolveSchemaSqlPath(): string {
+  const currentDir = resolveCurrentDir();
   const candidates = [
     path.resolve(process.cwd(), 'database', 'schema.postgres.sql'),
-    path.resolve(import.meta.dirname, '..', '..', '..', 'database', 'schema.postgres.sql'),
+    path.resolve(currentDir, '..', '..', '..', 'database', 'schema.postgres.sql'),
     '/var/task/database/schema.postgres.sql',
   ];
 

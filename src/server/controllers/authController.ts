@@ -440,16 +440,29 @@ export async function loginCustomer(
     setSessionCookie(req, res, rawToken, SESSION_TTL_MS);
 
     if (row.role !== 'customer') {
+      const staffProfile = await queryOne<{
+        staff_code: string;
+        job_title: string;
+        specialization: string | null;
+      }>(
+        'SELECT staff_code, job_title, specialization FROM staff_profiles WHERE user_id = $1 LIMIT 1',
+        [userId],
+      );
+
       res.status(200).json({
         message: 'Signed in.',
         token: rawToken,
         user: {
           id: userId,
+          userId,
           fullName: row.full_name,
           email: row.email,
           phoneE164: row.phone_e164,
           role: row.role,
           status: row.status,
+          staffCode: staffProfile?.staff_code ?? null,
+          jobTitle: staffProfile?.job_title ?? null,
+          specialization: staffProfile?.specialization ?? null,
         },
         customer: null,
       });
@@ -552,16 +565,44 @@ export async function getCurrentSession(
       }
     }
 
+    let staffProfilePayload: {
+      staffCode: string;
+      jobTitle: string;
+      specialization: string | null;
+    } | null = null;
+    if (authUser.role !== 'customer') {
+      const sp = await queryOne<{
+        staff_code: string;
+        job_title: string;
+        specialization: string | null;
+      }>(
+        'SELECT staff_code, job_title, specialization FROM staff_profiles WHERE user_id = $1 LIMIT 1',
+        [authUser.userId],
+      );
+      if (sp) {
+        staffProfilePayload = {
+          staffCode: sp.staff_code,
+          jobTitle: sp.job_title,
+          specialization: sp.specialization,
+        };
+      }
+    }
+
     res.status(200).json({
       authenticated: true,
       user: {
+        id: authUser.userId,
         userId: authUser.userId,
         customerId: authUser.customerId,
         accountCode: authUser.accountCode,
+        fullName: authUser.fullName,
         role: authUser.role,
         status: authUser.status,
         email: authUser.email,
         phoneE164: authUser.phoneE164,
+        staffCode: staffProfilePayload?.staffCode ?? null,
+        jobTitle: staffProfilePayload?.jobTitle ?? null,
+        specialization: staffProfilePayload?.specialization ?? null,
       },
       customer: customerPayload,
     });
@@ -1041,5 +1082,221 @@ export async function resetPassword(
     res.status(500).json({
       error: 'Unable to save your new password right now. Please try again shortly.',
     });
+  }
+}
+
+function timingSafeSecretEqual(provided: string, expected: string): boolean {
+  const providedBuf = Buffer.from(provided, 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  if (providedBuf.length !== expectedBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(providedBuf, expectedBuf);
+}
+
+export async function getAdminBootstrapStatus(
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const existingAdmin = await queryOne<{ id: string | number }>(
+      "SELECT id FROM users WHERE role = 'admin' LIMIT 1",
+    );
+    const configuredSecret = process.env.ADMIN_SETUP_SECRET?.trim() || '';
+    res.status(200).json({
+      adminExists: Boolean(existingAdmin),
+      setupSecretRequired: Boolean(configuredSecret),
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function bootstrapFirstAdmin(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  const validation = validateAdminBootstrapRequest(
+    req.body,
+    req.get('x-admin-setup-secret'),
+  );
+  if (validation.valid === false) {
+    res.status(400).json({
+      error: validation.message,
+      fieldErrors: validation.fieldErrors,
+    });
+    return;
+  }
+
+  const { fullName, phoneE164, email, password, jobTitle, setupSecret } = validation.data;
+  const configuredSecret = process.env.ADMIN_SETUP_SECRET?.trim() || '';
+  if (configuredSecret) {
+    if (!setupSecret || !timingSafeSecretEqual(setupSecret, configuredSecret)) {
+      res.status(403).json({
+        error: 'Invalid administrator setup secret.',
+        fieldErrors: { setup_secret: 'Setup secret does not match server configuration.' },
+      });
+      return;
+    }
+  }
+
+  const clientIp = extractClientIp(req);
+
+  try {
+    const passwordHash = await hashPassword(password);
+    const nowEat = getNowEat();
+    const { rawToken, tokenHash } = generateSessionToken();
+    const expiresAtMs = Date.now() + SESSION_TTL_MS;
+
+    const created = await runInTransaction(async (client) => {
+      // Advisory lock prevents concurrent first-run race conditions
+      await client.query('SELECT pg_advisory_xact_lock(74829104)');
+
+      const existingAdmin = await client.query<{ id: string | number }>(
+        "SELECT id FROM users WHERE role = 'admin' LIMIT 1",
+      );
+      if (existingAdmin.rows.length > 0) {
+        throw new Error('ADMIN_ALREADY_CLAIMED');
+      }
+
+      const duplicate = await client.query<{ email: string; phone_e164: string }>(
+        'SELECT email, phone_e164 FROM users WHERE email = $1 OR phone_e164 = $2 LIMIT 1',
+        [email, phoneE164],
+      );
+      if (duplicate.rows.length > 0) {
+        throw new Error('DUPLICATE_CONTACT');
+      }
+
+      const userRes = await client.query<{ id: string | number }>(
+        `INSERT INTO users (
+          full_name,
+          email,
+          phone_e164,
+          password_hash,
+          role,
+          status,
+          created_at_eat_iso,
+          created_at_eat_display,
+          updated_at_eat_iso,
+          updated_at_eat_display
+        ) VALUES ($1, $2, $3, $4, 'admin', 'active', $5, $6, $7, $8)
+        RETURNING id`,
+        [
+          fullName,
+          email,
+          phoneE164,
+          passwordHash,
+          nowEat.iso,
+          nowEat.display,
+          nowEat.iso,
+          nowEat.display,
+        ],
+      );
+
+      const userId = Number(userRes.rows[0].id);
+      const staffCode = `ECG-ADM-${String(userId).padStart(4, '0')}`;
+
+      await client.query(
+        `INSERT INTO staff_profiles (
+          user_id,
+          staff_code,
+          full_name,
+          phone_e164,
+          email,
+          job_title,
+          specialization,
+          created_at_eat_iso,
+          created_at_eat_display,
+          updated_at_eat_iso,
+          updated_at_eat_display
+        ) VALUES ($1, $2, $3, $4, $5, $6, NULL, $7, $8, $9, $10)`,
+        [
+          userId,
+          staffCode,
+          fullName,
+          phoneE164,
+          email,
+          jobTitle,
+          nowEat.iso,
+          nowEat.display,
+          nowEat.iso,
+          nowEat.display,
+        ],
+      );
+
+      await client.query(
+        `INSERT INTO sessions (
+          user_id,
+          customer_id,
+          token_hash,
+          expires_at_ms,
+          created_at_eat_iso
+        ) VALUES ($1, NULL, $2, $3, $4)`,
+        [userId, tokenHash, expiresAtMs, nowEat.iso],
+      );
+
+      await client.query(
+        `INSERT INTO audit_logs (
+          actor_user_id,
+          target_customer_id,
+          action,
+          details,
+          ip_address,
+          occurred_at_eat_iso,
+          occurred_at_eat_display
+        ) VALUES ($1, NULL, 'ADMIN_BOOTSTRAP_CLAIMED', $2, $3, $4, $5)`,
+        [
+          userId,
+          `Initial Administrator account ${staffCode} (${email}) initialized.`,
+          clientIp,
+          nowEat.iso,
+          nowEat.display,
+        ],
+      );
+
+      return { userId, staffCode };
+    });
+
+    setSessionCookie(req, res, rawToken, SESSION_TTL_MS);
+
+    res.status(201).json({
+      message: 'Administrator account initialized successfully.',
+      token: rawToken,
+      user: {
+        id: created.userId,
+        userId: created.userId,
+        fullName,
+        email,
+        phoneE164,
+        role: 'admin',
+        status: 'active',
+        staffCode: created.staffCode,
+        jobTitle,
+        specialization: null,
+      },
+      customer: null,
+    });
+  } catch (error: unknown) {
+    if (error instanceof DatabaseNotConfiguredError) {
+      next(error);
+      return;
+    }
+    const msg = error instanceof Error ? error.message : '';
+    if (msg === 'ADMIN_ALREADY_CLAIMED') {
+      res.status(409).json({
+        error: 'An administrator account already exists. Sign in with your administrator credentials.',
+      });
+      return;
+    }
+    if (msg === 'DUPLICATE_CONTACT' || isUniqueViolation(error)) {
+      res.status(409).json({
+        error: 'That email address or phone number is already registered.',
+      });
+      return;
+    }
+    console.error('Admin bootstrap failed:', error);
+    res.status(500).json({ error: 'Unable to initialize administrator account right now.' });
   }
 }

@@ -5,8 +5,8 @@ import { useAuth } from '../context/AuthContext';
 export function DashboardPage() {
   const { session, signOut, updateSessionCustomer, forceClearExpiredSession } = useAuth();
 
-  // Route guard in AuthProvider prevents unauthenticated rendering and redirects to /login
-  if (!session) {
+  // Route guard in AuthProvider prevents unauthenticated rendering and redirects to /login or /workshop
+  if (!session?.customer) {
     return null;
   }
 

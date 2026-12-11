@@ -2,6 +2,7 @@ import { Clock, KeyRound, MapPin, Phone, ShieldCheck } from 'lucide-react';
 import { CustomerPortal } from '../components/CustomerPortal';
 import { CustomerSignUpForm } from '../components/CustomerSignUpForm';
 import { PageHeader } from '../components/PageHeader';
+import { WorkshopPortal } from '../components/WorkshopPortal';
 import { useAuth } from '../context/AuthContext';
 
 export function RegisterPage() {
@@ -19,13 +20,20 @@ export function RegisterPage() {
 
       <section className="bg-[#09090B] py-14 lg:py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          {session ? (
+          {session?.customer ? (
             <CustomerPortal
               token={session.token}
               initialCustomer={session.customer}
               onSignedOut={signOut}
               onSessionExpired={forceClearExpiredSession}
               onProfileSynced={updateSessionCustomer}
+            />
+          ) : session?.staffUser ? (
+            <WorkshopPortal
+              token={session.token}
+              staffUser={session.staffUser}
+              onSignedOut={signOut}
+              onSessionExpired={forceClearExpiredSession}
             />
           ) : (
             <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12">

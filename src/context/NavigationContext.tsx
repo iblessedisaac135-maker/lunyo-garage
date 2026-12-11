@@ -10,7 +10,8 @@ export type PageRoute =
   | '/register'
   | '/forgot-password'
   | '/reset-password'
-  | '/dashboard';
+  | '/dashboard'
+  | '/workshop';
 
 export const VALID_ROUTES: PageRoute[] = [
   '/',
@@ -23,6 +24,7 @@ export const VALID_ROUTES: PageRoute[] = [
   '/forgot-password',
   '/reset-password',
   '/dashboard',
+  '/workshop',
 ];
 
 export const ROUTE_META: Record<PageRoute, { title: string; navLabel: string }> = {
@@ -65,6 +67,10 @@ export const ROUTE_META: Record<PageRoute, { title: string; navLabel: string }> 
   '/dashboard': {
     title: 'Customer Dashboard | Entebbe Central Garage',
     navLabel: 'My Account',
+  },
+  '/workshop': {
+    title: 'Workshop Portal | Entebbe Central Garage',
+    navLabel: 'Workshop Portal',
   },
 };
 

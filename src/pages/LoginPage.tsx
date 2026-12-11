@@ -7,10 +7,10 @@ export function LoginPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Entebbe Central Garage · Customer Portal"
-        title="Customer Sign In"
-        description="Sign in securely to view your profile, registered vehicles, service requests, appointments, and repair records at Entebbe Central Garage."
-        currentPageLabel="Customer Sign In"
+        eyebrow="Entebbe Central Garage · Portal Access"
+        title="Sign In"
+        description="Sign in securely to view your customer dashboard or access the workshop operations portal for mechanics, managers, and administrators."
+        currentPageLabel="Sign In"
       />
 
       <section className="bg-[#09090B] py-14 lg:py-20">

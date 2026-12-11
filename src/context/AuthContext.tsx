@@ -10,9 +10,25 @@ import {
 import type { CustomerAccount } from '../components/CustomerSignUpForm';
 import { PageRoute, useNavigation } from './NavigationContext';
 
+export type WorkshopRole = 'mechanic' | 'manager' | 'admin' | 'staff';
+
+export interface StaffAccount {
+  id: number;
+  userId: number;
+  fullName: string;
+  email: string;
+  phoneE164: string;
+  role: WorkshopRole;
+  status: 'active' | 'suspended';
+  staffCode: string | null;
+  jobTitle: string | null;
+  specialization: string | null;
+}
+
 export interface AuthSession {
   token: string;
-  customer: CustomerAccount;
+  customer: CustomerAccount | null;
+  staffUser: StaffAccount | null;
 }
 
 export interface AuthNotice {
@@ -24,11 +40,14 @@ interface AuthContextValue {
   session: AuthSession | null;
   sessionRestoring: boolean;
   isAuthenticated: boolean;
+  isCustomer: boolean;
+  isWorkshopStaff: boolean;
   intendedRoute: PageRoute | null;
   authNotice: AuthNotice | null;
   clearAuthNotice: () => void;
   setIntendedRoute: (route: PageRoute | null) => void;
   establishSession: (token: string, customer: CustomerAccount) => void;
+  establishStaffSession: (token: string, staffUser: StaffAccount) => void;
   updateSessionCustomer: (customer: CustomerAccount) => void;
   signOut: () => Promise<void>;
   forceClearExpiredSession: () => void;
@@ -37,10 +56,13 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function isWorkshopUserRole(role: unknown): role is WorkshopRole {
+  return role === 'mechanic' || role === 'manager' || role === 'admin' || role === 'staff';
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { currentRoute, navigate } = useNavigation();
 
-  // Session can hold an optional short-lived token in memory and relies on the server HttpOnly cookie across page refreshes
   const [session, setSession] = useState<AuthSession | null>(null);
   const [sessionRestoring, setSessionRestoring] = useState<boolean>(true);
   const [intendedRoute, setIntendedRoute] = useState<PageRoute | null>(null);
@@ -65,7 +87,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (response.ok) {
           const data = await response.json().catch(() => ({}));
           if (data?.authenticated && data?.customer) {
-            setSession({ token: '', customer: data.customer });
+            setSession({ token: '', customer: data.customer, staffUser: null });
+          } else if (data?.authenticated && data?.user && isWorkshopUserRole(data.user.role)) {
+            setSession({ token: '', customer: null, staffUser: data.user as StaffAccount });
           }
         }
       } catch {
@@ -89,7 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const establishSession = useCallback(
     (token: string, customer: CustomerAccount) => {
-      setSession({ token, customer });
+      setSession({ token, customer, staffUser: null });
       setSessionRestoring(false);
       setAuthNotice(null);
       const destination =
@@ -97,9 +121,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         intendedRoute !== '/login' &&
         intendedRoute !== '/register' &&
         intendedRoute !== '/forgot-password' &&
-        intendedRoute !== '/reset-password'
+        intendedRoute !== '/reset-password' &&
+        intendedRoute !== '/workshop'
           ? intendedRoute
           : '/dashboard';
+      setIntendedRoute(null);
+      navigate(destination, { replace: true });
+    },
+    [intendedRoute, navigate],
+  );
+
+  const establishStaffSession = useCallback(
+    (token: string, staffUser: StaffAccount) => {
+      setSession({ token, customer: null, staffUser });
+      setSessionRestoring(false);
+      setAuthNotice(null);
+      const destination =
+        intendedRoute === '/workshop' || (intendedRoute && intendedRoute !== '/dashboard')
+          ? intendedRoute === '/login' ||
+            intendedRoute === '/register' ||
+            intendedRoute === '/forgot-password' ||
+            intendedRoute === '/reset-password'
+            ? '/workshop'
+            : intendedRoute
+          : '/workshop';
       setIntendedRoute(null);
       navigate(destination, { replace: true });
     },
@@ -116,7 +161,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(null);
       setIntendedRoute(null);
       setAuthNotice(notice);
-      // Replace history entry so browser back button cannot resurrect a protected view
       navigate(redirectTo, { replace: true });
     },
     [navigate],
@@ -143,7 +187,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           : undefined,
       });
     } catch {
-      // Client credentials are already cleared; ignore network errors on logout
+      // Client credentials are already cleared
     }
   }, [clearLocalCredentials]);
 
@@ -167,30 +211,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  // Route protection guard: waits for HttpOnly session check before redirecting /dashboard
+  // Route protection guard separating customer (/dashboard) and staff/mechanic/admin (/workshop)
   useEffect(() => {
     if (sessionRestoring) return;
 
-    if (currentRoute === '/dashboard' && !session) {
-      setIntendedRoute('/dashboard');
-      setAuthNotice({
-        type: 'info',
-        message: 'Please sign in to access your private customer dashboard.',
-      });
-      navigate('/login', { replace: true });
+    if (currentRoute === '/dashboard') {
+      if (!session) {
+        setIntendedRoute('/dashboard');
+        setAuthNotice({
+          type: 'info',
+          message: 'Please sign in to access your private customer dashboard.',
+        });
+        navigate('/login', { replace: true });
+      } else if (session.staffUser && !session.customer) {
+        navigate('/workshop', { replace: true });
+      }
+    } else if (currentRoute === '/workshop') {
+      if (!session) {
+        setIntendedRoute('/workshop');
+        setAuthNotice({
+          type: 'info',
+          message: 'Please sign in with your staff, mechanic, or administrator account.',
+        });
+        navigate('/login', { replace: true });
+      } else if (session.customer && !session.staffUser) {
+        navigate('/dashboard', { replace: true });
+      }
     } else if (currentRoute === '/login' && session) {
-      navigate('/dashboard', { replace: true });
+      navigate(session.staffUser ? '/workshop' : '/dashboard', { replace: true });
     }
   }, [currentRoute, navigate, session, sessionRestoring]);
 
-  // Prevent browser back-forward cache (bfcache) from showing stale protected UI after sign-out
+  // Prevent bfcache from showing stale protected UI after sign-out
   useEffect(() => {
     const handlePageShow = (event: PageTransitionEvent) => {
-      if (event.persisted && !sessionRef.current && window.location.pathname === '/dashboard') {
+      if (
+        event.persisted &&
+        !sessionRef.current &&
+        (window.location.pathname === '/dashboard' || window.location.pathname === '/workshop')
+      ) {
         clearLocalCredentials(
           {
             type: 'info',
-            message: 'Session ended. Please sign in to view your customer dashboard.',
+            message: 'Session ended. Please sign in to continue.',
           },
           '/login',
         );
@@ -207,11 +270,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         session,
         sessionRestoring,
         isAuthenticated: Boolean(session),
+        isCustomer: Boolean(session?.customer),
+        isWorkshopStaff: Boolean(session?.staffUser),
         intendedRoute,
         authNotice,
         clearAuthNotice,
         setIntendedRoute,
         establishSession,
+        establishStaffSession,
         updateSessionCustomer,
         signOut,
         forceClearExpiredSession,

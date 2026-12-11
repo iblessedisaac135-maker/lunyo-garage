@@ -2,7 +2,9 @@ import { Router } from 'express';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { isDatabaseConfigured, queryOne } from '../db/database.ts';
 import {
+  bootstrapFirstAdmin,
   forgotPassword,
+  getAdminBootstrapStatus,
   getCurrentSession,
   loginCustomer,
   logoutCustomer,
@@ -34,9 +36,24 @@ import {
   updateCustomerProfile,
   verifyCustomerEmailChange,
 } from '../controllers/customerController.ts';
+import {
+  assignJobMechanic,
+  createJobCard,
+  createPublicInquiry,
+  createStaffAccount,
+  getJobCardUpdates,
+  getWorkshopOverview,
+  listWorkshopStaff,
+  updateAppointmentStatus,
+  updateInquiryStatus,
+  updateJobCard,
+  updateServiceRequestStatus,
+  updateStaffAccount,
+} from '../controllers/staffController.ts';
 import { loginRateLimitMiddleware } from '../middleware/loginRateLimit.ts';
 import {
   enforceCustomerOwnership,
+  enforceMechanicJobAccess,
   enforceOwnedRecord,
   enforceVehicleOwnership,
   requireAuth,
@@ -117,8 +134,17 @@ export function createApiRouter() {
     }),
   );
 
+  // Public inquiry submission (saved directly to contact_inquiries table)
+  router.post('/inquiries', rateLimitAuth(15, 60_000), asyncHandler(createPublicInquiry));
+
   // Public registration, login, password reset & token-based email change confirmation endpoints
   router.post('/auth/register', rateLimitAuth(25, 60_000), asyncHandler(registerCustomer));
+  router.get('/auth/admin-bootstrap/status', asyncHandler(getAdminBootstrapStatus));
+  router.post(
+    '/auth/admin-bootstrap',
+    rateLimitAuth(10, 60_000),
+    asyncHandler(bootstrapFirstAdmin),
+  );
   router.post(
     '/auth/login',
     asyncHandler(loginRateLimitMiddleware),
@@ -269,17 +295,86 @@ export function createApiRouter() {
     asyncHandler(getOwnedServiceHistoryRecord),
   );
 
-  // Staff / Admin Protected Routes (Customers blocked with 403)
+  // Workshop Operations & Staff / Admin RBAC Routes (Customers blocked with 403)
+  router.get(
+    '/workshop/overview',
+    asyncHandler(requireAuth),
+    asyncHandler(requireRole('mechanic', 'manager', 'admin', 'staff')),
+    asyncHandler(getWorkshopOverview),
+  );
+  router.get(
+    '/workshop/staff',
+    asyncHandler(requireAuth),
+    asyncHandler(requireRole('manager', 'admin', 'staff')),
+    asyncHandler(listWorkshopStaff),
+  );
+  router.post(
+    '/workshop/jobs',
+    asyncHandler(requireAuth),
+    asyncHandler(requireRole('manager', 'admin', 'staff')),
+    asyncHandler(createJobCard),
+  );
+  router.patch(
+    '/workshop/jobs/:jobId/assign',
+    asyncHandler(requireAuth),
+    asyncHandler(requireRole('manager', 'admin', 'staff')),
+    asyncHandler(assignJobMechanic),
+  );
+  router.patch(
+    '/workshop/jobs/:jobId',
+    asyncHandler(requireAuth),
+    asyncHandler(enforceMechanicJobAccess('jobId')),
+    asyncHandler(updateJobCard),
+  );
+  router.get(
+    '/workshop/jobs/:jobId/updates',
+    asyncHandler(requireAuth),
+    asyncHandler(enforceMechanicJobAccess('jobId')),
+    asyncHandler(getJobCardUpdates),
+  );
+  router.patch(
+    '/workshop/service-requests/:requestId/status',
+    asyncHandler(requireAuth),
+    asyncHandler(requireRole('manager', 'admin', 'staff')),
+    asyncHandler(updateServiceRequestStatus),
+  );
+  router.patch(
+    '/workshop/appointments/:appointmentId/status',
+    asyncHandler(requireAuth),
+    asyncHandler(requireRole('manager', 'admin', 'staff')),
+    asyncHandler(updateAppointmentStatus),
+  );
+  router.patch(
+    '/workshop/inquiries/:inquiryId/status',
+    asyncHandler(requireAuth),
+    asyncHandler(requireRole('manager', 'admin', 'staff')),
+    asyncHandler(updateInquiryStatus),
+  );
+
   router.get(
     '/staff/customers',
     asyncHandler(requireAuth),
-    asyncHandler(requireRole('staff', 'admin')),
+    asyncHandler(requireRole('manager', 'staff', 'admin')),
     asyncHandler(listCustomersForStaff),
+  );
+
+  // Administrator-Only Account Provisioning & Security Audit Routes
+  router.post(
+    '/admin/staff',
+    asyncHandler(requireAuth),
+    asyncHandler(requireRole('admin')),
+    asyncHandler(createStaffAccount),
+  );
+  router.patch(
+    '/admin/staff/:staffUserId',
+    asyncHandler(requireAuth),
+    asyncHandler(requireRole('admin')),
+    asyncHandler(updateStaffAccount),
   );
   router.get(
     '/admin/audit-logs',
     asyncHandler(requireAuth),
-    asyncHandler(requireRole('staff', 'admin')),
+    asyncHandler(requireRole('admin')),
     asyncHandler(listAuditLogsForAdmin),
   );
 

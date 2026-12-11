@@ -21,10 +21,11 @@ import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { ServicesPage } from './pages/ServicesPage';
+import { WorkshopPage } from './pages/WorkshopPage';
 
 function AppContent() {
   const { currentRoute, navigate } = useNavigation();
-  const { isAuthenticated, sessionRestoring } = useAuth();
+  const { isAuthenticated, isCustomer, isWorkshopStaff, sessionRestoring } = useAuth();
   const [preselectedService, setPreselectedService] = useState('');
   const [inspectedItem, setInspectedItem] = useState<GalleryItem | null>(null);
   const [mapModalOpen, setMapModalOpen] = useState(false);
@@ -67,7 +68,16 @@ function AppContent() {
             </div>
           );
         }
-        return isAuthenticated ? <DashboardPage /> : <LoginPage />;
+        return isAuthenticated && isCustomer ? <DashboardPage /> : <LoginPage />;
+      case '/workshop':
+        if (sessionRestoring) {
+          return (
+            <div className="flex min-h-[60vh] items-center justify-center bg-[#09090B] px-4 text-sm text-[#D6D3CD]">
+              Verifying workshop session...
+            </div>
+          );
+        }
+        return isAuthenticated && isWorkshopStaff ? <WorkshopPage /> : <LoginPage />;
       case '/':
       default:
         return (

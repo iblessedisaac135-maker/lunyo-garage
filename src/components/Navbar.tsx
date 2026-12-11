@@ -13,7 +13,10 @@ const NAV_LINKS: Array<{ label: string; to: PageRoute }> = [
 
 export function Navbar() {
   const { currentRoute } = useNavigation();
-  const { isAuthenticated, signOut } = useAuth();
+  const { isAuthenticated, isWorkshopStaff, signOut } = useAuth();
+  const accountDestination: PageRoute = isWorkshopStaff ? '/workshop' : '/dashboard';
+  const accountDesktopLabel = isWorkshopStaff ? 'Workshop Portal' : 'My Account';
+  const accountMobileLabel = isWorkshopStaff ? 'Workshop Portal' : 'My Customer Dashboard';
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -81,11 +84,11 @@ export function Navbar() {
           {isAuthenticated ? (
             <>
               <PageLink
-                to="/dashboard"
-                aria-current={currentRoute === '/dashboard' ? 'page' : undefined}
+                to={accountDestination}
+                aria-current={currentRoute === accountDestination ? 'page' : undefined}
                 className="hidden rounded-md bg-[#D4AF37] px-4 py-2 text-xs font-semibold tracking-wide text-[#09090B] whitespace-nowrap shrink-0 transition-colors duration-200 hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] sm:inline-flex"
               >
-                My Account
+                {accountDesktopLabel}
               </PageLink>
               <button
                 type="button"
@@ -161,11 +164,11 @@ export function Navbar() {
             {isAuthenticated ? (
               <>
                 <PageLink
-                  to="/dashboard"
+                  to={accountDestination}
                   onClick={handleLinkClick}
                   className="mt-2 flex min-h-[44px] items-center justify-center rounded-md bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-[#09090B] transition-colors hover:bg-[#E5C158]"
                 >
-                  My Customer Dashboard
+                  {accountMobileLabel}
                 </PageLink>
                 <button
                   type="button"

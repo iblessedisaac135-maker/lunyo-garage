@@ -62,7 +62,10 @@ export function Contact({
   const [notes, setNotes] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState('');
-  const [latestSubmission, setLatestSubmission] = useState<ServiceInquiry | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [latestSubmission, setLatestSubmission] = useState<
+    (ServiceInquiry & { syncedToDatabase?: boolean }) | null
+  >(null);
   const [savedInquiries, setSavedInquiries] = useState<ServiceInquiry[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -88,7 +91,7 @@ export function Contact({
     }
   }, []);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setFormError('');
 
@@ -112,27 +115,90 @@ export function Contact({
     setFieldErrors(errors);
 
     if (Object.keys(errors).length > 0) {
-      setFormError('Please review the highlighted fields before saving your inquiry.');
+      setFormError('Please review the highlighted fields before sending your inquiry.');
       return;
     }
 
-    const referenceId = `LG-${Math.floor(1000 + Math.random() * 9000)}`;
-    const inquiry: ServiceInquiry = {
-      referenceId,
-      fullName: fullName.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-      vehicleDetails: vehicleDetails.trim() || 'Not specified',
-      serviceCategory,
-      preferredDate: preferredDate || 'Flexible',
-      preferredTime: preferredTime ? `${preferredTime} EAT` : 'Flexible',
-      notes: notes.trim(),
-      submittedAtEAT: formatNowEAT(),
-    };
+    setSubmitting(true);
+    let savedInquiry: ServiceInquiry | null = null;
+    let syncedToDatabase = false;
 
-    const updated = [inquiry, ...savedInquiries].slice(0, 10);
+    try {
+      const response = await fetch('/api/inquiries', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          full_name: fullName.trim(),
+          phone: phone.trim(),
+          email: email.trim(),
+          vehicle_details: vehicleDetails.trim(),
+          service_category: serviceCategory,
+          preferred_date: preferredDate,
+          preferred_time: preferredTime,
+          notes: notes.trim(),
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (response.status === 400) {
+        if (data?.fieldErrors && typeof data.fieldErrors === 'object') {
+          setFieldErrors({
+            fullName:
+              typeof data.fieldErrors.fullName === 'string'
+                ? data.fieldErrors.fullName
+                : undefined,
+            phone:
+              typeof data.fieldErrors.phone === 'string' ? data.fieldErrors.phone : undefined,
+            email:
+              typeof data.fieldErrors.email === 'string' ? data.fieldErrors.email : undefined,
+            serviceCategory:
+              typeof data.fieldErrors.serviceCategory === 'string'
+                ? data.fieldErrors.serviceCategory
+                : undefined,
+            notes:
+              typeof data.fieldErrors.notes === 'string' ? data.fieldErrors.notes : undefined,
+          });
+        }
+        setFormError(
+          typeof data?.error === 'string'
+            ? data.error
+            : 'Please review the highlighted fields before sending your inquiry.',
+        );
+        return;
+      }
+
+      if (response.ok && data?.inquiry) {
+        savedInquiry = data.inquiry as ServiceInquiry;
+        syncedToDatabase = true;
+      }
+    } catch {
+      // Fall back to local inquiry draft below when server/network is unreachable
+    } finally {
+      setSubmitting(false);
+    }
+
+    if (!savedInquiry) {
+      const referenceId = `LG-${Math.floor(1000 + Math.random() * 9000)}`;
+      savedInquiry = {
+        referenceId,
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        email: email.trim(),
+        vehicleDetails: vehicleDetails.trim() || 'Not specified',
+        serviceCategory,
+        preferredDate: preferredDate || 'Flexible',
+        preferredTime: preferredTime ? `${preferredTime} EAT` : 'Flexible',
+        notes: notes.trim(),
+        submittedAtEAT: formatNowEAT(),
+      };
+    }
+
+    const updated = [savedInquiry, ...savedInquiries].slice(0, 10);
     setSavedInquiries(updated);
-    setLatestSubmission(inquiry);
+    setLatestSubmission({ ...savedInquiry, syncedToDatabase });
 
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
@@ -396,7 +462,7 @@ export function Contact({
             {showHistory && savedInquiries.length > 0 && (
               <div className="mt-5 space-y-3 rounded-md border border-[#D4AF37]/25 bg-[#09090B] p-4">
                 <p className="text-xs font-medium text-[#D4AF37]">
-                  Saved Locally on This Device (Pending Live Server Sync)
+                  Recent Inquiries Saved on This Device
                 </p>
                 <div className="max-h-56 space-y-2.5 overflow-y-auto pr-1">
                   {savedInquiries.map((item) => (
@@ -669,10 +735,11 @@ export function Contact({
               <div className="flex flex-col gap-3 border-t border-white/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
                 <button
                   type="submit"
-                  className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#09090B] whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer"
+                  disabled={submitting}
+                  className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#09090B] whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#E5C158] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] cursor-pointer"
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />
-                  <span>Prepare &amp; Save Inquiry</span>
+                  <span>{submitting ? 'Sending Inquiry...' : 'Submit Service Inquiry'}</span>
                 </button>
 
                 <button
@@ -686,7 +753,7 @@ export function Contact({
               </div>
             </form>
 
-            {/* Honest Local Confirmation Panel */}
+            {/* Honest Confirmation Panel */}
             {latestSubmission && (
               <div
                 role="status"
@@ -695,7 +762,9 @@ export function Contact({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-semibold text-[#F5F3EE]">
-                    Inquiry Draft Saved Locally ·{' '}
+                    {latestSubmission.syncedToDatabase
+                      ? 'Inquiry Received at Workshop Desk · '
+                      : 'Inquiry Draft Saved Locally · '}
                     <span className="font-mono tabular-nums text-[#D4AF37]">
                       {latestSubmission.referenceId}
                     </span>
@@ -705,9 +774,9 @@ export function Contact({
                   </span>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-[#D6D3CD]">
-                  Your inquiry details are saved on this device. Send the summary directly via
-                  WhatsApp or call our workshop desk to confirm your booking while live online
-                  server syncing is being finalized.
+                  {latestSubmission.syncedToDatabase
+                    ? 'Your inquiry has been saved to our Entebbe Central Garage desk system. You can also send a WhatsApp copy or call us directly using your reference number above.'
+                    : 'Our online booking server is temporarily unreachable, so your inquiry draft was saved safely on this device. Send the summary via WhatsApp or call our workshop desk directly.'}
                 </p>
 
                 <div className="mt-4 flex flex-wrap gap-3">

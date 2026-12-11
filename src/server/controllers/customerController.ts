@@ -296,11 +296,16 @@ export async function getCustomerPortalData(
           rj.job_code,
           rj.title,
           rj.diagnosis_notes,
+          rj.work_notes,
+          rj.priority,
+          rj.estimated_cost_ugx,
+          u.full_name AS assigned_mechanic_name,
           rj.status,
           rj.updated_at_eat_iso,
           rj.updated_at_eat_display
         FROM repair_jobs rj
         LEFT JOIN vehicles v ON v.id = rj.vehicle_id AND v.customer_id = rj.customer_id
+        LEFT JOIN users u ON u.id = rj.assigned_mechanic_user_id
         WHERE rj.customer_id = $1
         ORDER BY rj.id DESC`,
         [customerId],
@@ -1039,11 +1044,12 @@ export async function addCustomerVehicle(
   }
 
   const { plateNumber, makeModel, vehicleYear, notes } = validation.data;
+  const plateNormalized = plateNumber.replace(/[^A-Z0-9]/g, '');
 
   try {
     const existingPlate = await queryOne<{ id: string | number }>(
-      'SELECT id FROM vehicles WHERE customer_id = $1 AND plate_number = $2 LIMIT 1',
-      [customerId, plateNumber],
+      'SELECT id FROM vehicles WHERE customer_id = $1 AND (plate_number = $2 OR plate_normalized = $3) LIMIT 1',
+      [customerId, plateNumber, plateNormalized],
     );
 
     if (existingPlate) {
@@ -1063,14 +1069,24 @@ export async function addCustomerVehicle(
         `INSERT INTO vehicles (
           customer_id,
           plate_number,
+          plate_normalized,
           make_model,
           vehicle_year,
           notes,
           created_at_eat_iso,
           created_at_eat_display
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         RETURNING id`,
-        [customerId, plateNumber, makeModel, vehicleYear, notes, nowEat.iso, nowEat.display],
+        [
+          customerId,
+          plateNumber,
+          plateNormalized,
+          makeModel,
+          vehicleYear,
+          notes,
+          nowEat.iso,
+          nowEat.display,
+        ],
       );
 
       const vehicleId = Number(insertRes.rows[0].id);
@@ -1643,11 +1659,16 @@ export async function getCustomerRepairJobs(
         rj.job_code,
         rj.title,
         rj.diagnosis_notes,
+        rj.work_notes,
+        rj.priority,
+        rj.estimated_cost_ugx,
         rj.status,
+        u.full_name AS assigned_mechanic_name,
         rj.updated_at_eat_iso,
         rj.updated_at_eat_display
       FROM repair_jobs rj
       LEFT JOIN vehicles v ON v.id = rj.vehicle_id AND v.customer_id = rj.customer_id
+      LEFT JOIN users u ON u.id = rj.assigned_mechanic_user_id
       WHERE rj.customer_id = $1
       ORDER BY rj.id DESC`,
       [customerId],
@@ -1677,11 +1698,16 @@ export async function getOwnedRepairJob(
         rj.job_code,
         rj.title,
         rj.diagnosis_notes,
+        rj.work_notes,
+        rj.priority,
+        rj.estimated_cost_ugx,
         rj.status,
+        u.full_name AS assigned_mechanic_name,
         rj.updated_at_eat_iso,
         rj.updated_at_eat_display
       FROM repair_jobs rj
       LEFT JOIN vehicles v ON v.id = rj.vehicle_id AND v.customer_id = rj.customer_id
+      LEFT JOIN users u ON u.id = rj.assigned_mechanic_user_id
       WHERE rj.id = $1 AND rj.customer_id = $2
       LIMIT 1`,
       [jobId, customerId],

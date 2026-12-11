@@ -60,6 +60,10 @@ interface RepairJobRecord {
   job_code: string;
   title: string;
   diagnosis_notes: string | null;
+  work_notes?: string | null;
+  priority?: string | null;
+  estimated_cost_ugx?: number | null;
+  assigned_mechanic_name?: string | null;
   status: string;
   updated_at_eat_display: string;
 }
@@ -996,13 +1000,31 @@ export function CustomerPortal({
                       <span className="font-mono text-[#D4AF37]">{job.job_code}</span> · {job.title}{' '}
                       · <span className="text-[#D4AF37]">{job.status}</span>
                     </p>
-                    {job.vehicle_plate && (
-                      <p className="mt-0.5 font-mono text-xs text-[#A8A29E]">
-                        Vehicle: {job.vehicle_plate}
+                    <p className="mt-0.5 font-mono text-xs text-[#A8A29E]">
+                      {[
+                        job.vehicle_plate ? `Vehicle: ${job.vehicle_plate}` : null,
+                        job.assigned_mechanic_name
+                          ? `Technician: ${job.assigned_mechanic_name}`
+                          : null,
+                        job.priority && job.priority !== 'Normal' ? `Priority: ${job.priority}` : null,
+                        typeof job.estimated_cost_ugx === 'number'
+                          ? `Est. UGX ${job.estimated_cost_ugx.toLocaleString('en-UG')}`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                    {job.diagnosis_notes && (
+                      <p className="mt-1 text-xs text-[#D6D3CD]">
+                        <span className="font-semibold text-[#F5F3EE]">Diagnosis:</span>{' '}
+                        {job.diagnosis_notes}
                       </p>
                     )}
-                    {job.diagnosis_notes && (
-                      <p className="mt-1 text-xs text-[#D6D3CD]">{job.diagnosis_notes}</p>
+                    {job.work_notes && (
+                      <p className="mt-1 text-xs text-[#D6D3CD]">
+                        <span className="font-semibold text-[#F5F3EE]">Work Log:</span>{' '}
+                        {job.work_notes}
+                      </p>
                     )}
                     <p className="mt-1 font-mono text-xs text-[#A8A29E]">
                       {job.updated_at_eat_display}

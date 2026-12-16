@@ -16,7 +16,7 @@ BEGIN
 
   ALTER TABLE users
     ADD CONSTRAINT users_role_check
-    CHECK (role IN ('customer', 'mechanic', 'manager', 'admin', 'staff'));
+    CHECK (role IN ('customer', 'mechanic', 'manager', 'admin', 'super_admin', 'staff'));
 END $$;
 
 -- 2. Staff profiles linked 1:1 with non-customer accounts

@@ -222,7 +222,23 @@ export async function ensureDatabaseSchema(): Promise<void> {
       // Advisory lock prevents race conditions when concurrent serverless cold starts run DDL
       await client.query('SELECT pg_advisory_xact_lock(74829103)');
       await client.query(schemaSql);
+
+      const appliedMigrationIds = new Set<string>();
+      const migrationTableCheck = await client.query<{ exists: string | null }>(
+        "SELECT to_regclass('public.schema_migrations')::text AS exists",
+      );
+      if (migrationTableCheck.rows[0]?.exists) {
+        const appliedRes = await client.query<{ id: string }>('SELECT id FROM schema_migrations');
+        for (const row of appliedRes.rows) {
+          appliedMigrationIds.add(row.id);
+        }
+      }
+
       for (const migrationPath of migrationPaths) {
+        const migrationId = path.basename(migrationPath, '.sql');
+        if (appliedMigrationIds.has(migrationId)) {
+          continue;
+        }
         const migrationSql = fs.readFileSync(migrationPath, 'utf8');
         if (migrationSql.trim()) {
           await client.query(migrationSql);

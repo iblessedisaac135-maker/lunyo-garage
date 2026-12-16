@@ -162,7 +162,7 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
       }>('/api/auth/register', {
         method: 'POST',
         retryOnDbWakeup: true,
-        timeoutMs: 15_000,
+        timeoutMs: 28_000,
         headers: {
           'Content-Type': 'application/json',
         },

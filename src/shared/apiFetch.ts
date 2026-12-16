@@ -1,9 +1,9 @@
 export interface ApiFetchOptions extends RequestInit {
-  /** Request timeout per attempt in milliseconds (default: 14000ms) */
+  /** Request timeout per attempt in milliseconds (default: 26000ms) */
   timeoutMs?: number;
-  /** Retry once on transient network errors or 502/503/504 (safe for GET/HEAD/login) */
+  /** Retry on transient network errors, timeouts, or 502/503/504 (safe for GET/HEAD/login) */
   retryOnTransient?: boolean;
-  /** Retry once ONLY when backend explicitly returns 503 DATABASE_TEMPORARILY_UNAVAILABLE */
+  /** Retry once when backend returns 503 DATABASE_TEMPORARILY_UNAVAILABLE, 502, or fast cold-start socket drop */
   retryOnDbWakeup?: boolean;
 }
 
@@ -16,6 +16,7 @@ export interface ApiFetchResult<T = Record<string, unknown>> {
 }
 
 let lastWarmupAtMs = 0;
+let lastServerContactAtMs = 0;
 let warmupInFlight: Promise<void> | null = null;
 
 /**
@@ -28,13 +29,17 @@ export function warmApiDatabase(): void {
   }
 
   const now = Date.now();
-  if (warmupInFlight || now - lastWarmupAtMs < 90_000) {
+  if (
+    warmupInFlight ||
+    now - lastWarmupAtMs < 90_000 ||
+    now - lastServerContactAtMs < 60_000
+  ) {
     return;
   }
 
   lastWarmupAtMs = now;
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? window.setTimeout(() => controller.abort(), 9_000) : null;
+  const timer = controller ? window.setTimeout(() => controller.abort(), 15_000) : null;
 
   warmupInFlight = fetch('/api/health', {
     method: 'GET',
@@ -42,7 +47,13 @@ export function warmApiDatabase(): void {
     cache: 'no-store',
     signal: controller?.signal,
   })
-    .then(() => undefined)
+    .then((response) => {
+      if (response.ok) {
+        lastServerContactAtMs = Date.now();
+      } else {
+        lastWarmupAtMs = 0;
+      }
+    })
     .catch(() => {
       // Allow a retry sooner if the passive warm-up ping failed
       lastWarmupAtMs = 0;
@@ -66,12 +77,21 @@ function getTransientGatewayMessage(status: number): string | null {
   return null;
 }
 
+function isAbortError(error: unknown): boolean {
+  return Boolean(
+    error &&
+      typeof error === 'object' &&
+      'name' in error &&
+      (error as { name?: unknown }).name === 'AbortError',
+  );
+}
+
 export async function apiFetchJson<T = Record<string, unknown>>(
   url: string,
   options: ApiFetchOptions = {},
 ): Promise<ApiFetchResult<T>> {
   const {
-    timeoutMs = 14_000,
+    timeoutMs = 26_000,
     retryOnTransient,
     retryOnDbWakeup = false,
     headers,
@@ -81,9 +101,15 @@ export async function apiFetchJson<T = Record<string, unknown>>(
   const method = (rest.method || 'GET').toUpperCase();
   const isSafeMethod = method === 'GET' || method === 'HEAD';
   const allowFullTransientRetry = retryOnTransient ?? isSafeMethod;
-  const maxAttempts = allowFullTransientRetry || retryOnDbWakeup ? 2 : 1;
+  const maxAttempts = allowFullTransientRetry ? 3 : retryOnDbWakeup ? 2 : 1;
+
+  // If a passive database warm-up ping is already waking Neon, let it finish briefly before colliding
+  if (warmupInFlight && (retryOnDbWakeup || allowFullTransientRetry) && url !== '/api/health') {
+    await Promise.race([warmupInFlight, waitMs(4_500)]);
+  }
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const attemptStartedAt = Date.now();
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer =
       controller && typeof window !== 'undefined'
@@ -99,6 +125,10 @@ export async function apiFetchJson<T = Record<string, unknown>>(
         signal: rest.signal ?? controller?.signal,
       });
 
+      if (response.status > 0 && response.status < 500) {
+        lastServerContactAtMs = Date.now();
+      }
+
       const parsed = (await response.json().catch(() => ({}))) as T & {
         error?: unknown;
         code?: unknown;
@@ -111,10 +141,12 @@ export async function apiFetchJson<T = Record<string, unknown>>(
 
       if (attempt < maxAttempts) {
         if (
-          (allowFullTransientRetry && isTransientStatus && parsed?.code !== 'DATABASE_NOT_CONFIGURED') ||
-          (retryOnDbWakeup && isDbWakeup503)
+          (allowFullTransientRetry &&
+            isTransientStatus &&
+            parsed?.code !== 'DATABASE_NOT_CONFIGURED') ||
+          (retryOnDbWakeup && (isDbWakeup503 || response.status === 502))
         ) {
-          await waitMs(750);
+          await waitMs(attempt === 1 ? 900 : 1_800);
           continue;
         }
       }
@@ -133,9 +165,16 @@ export async function apiFetchJson<T = Record<string, unknown>>(
         networkError: false,
         errorMessage,
       };
-    } catch {
-      if (attempt < maxAttempts && allowFullTransientRetry) {
-        await waitMs(750);
+    } catch (error) {
+      const elapsedMs = Date.now() - attemptStartedAt;
+      const timedOut = isAbortError(error);
+      const isFastColdStartDrop = !timedOut && elapsedMs < 2_500;
+
+      if (
+        attempt < maxAttempts &&
+        (allowFullTransientRetry || (retryOnDbWakeup && isFastColdStartDrop))
+      ) {
+        await waitMs(attempt === 1 ? 900 : 1_800);
         continue;
       }
 
@@ -147,7 +186,9 @@ export async function apiFetchJson<T = Record<string, unknown>>(
         networkError: true,
         errorMessage: isOffline
           ? 'Your internet connection appears offline. Please reconnect and try again.'
-          : 'Could not reach the Entebbe Central Garage server. Please check your connection and try again.',
+          : timedOut
+            ? 'The Entebbe Central Garage server is taking longer than expected to respond. Please try again in a few seconds.'
+            : 'Could not reach the Entebbe Central Garage server. Please check your connection and try again.',
       };
     } finally {
       if (timer !== null && typeof window !== 'undefined') {

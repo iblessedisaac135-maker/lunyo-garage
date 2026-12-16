@@ -267,7 +267,7 @@ export function WorkshopPortal({
         error?: string;
       }>('/api/workshop/overview', {
         retryOnTransient: true,
-        timeoutMs: 14_000,
+        timeoutMs: 24_000,
         headers: authHeaders(),
       });
       const data = result.data;
@@ -311,7 +311,7 @@ export function WorkshopPortal({
           '/api/admin/audit-logs',
           {
             retryOnTransient: true,
-            timeoutMs: 12_000,
+            timeoutMs: 24_000,
             headers: authHeaders(),
           },
         );
@@ -362,7 +362,7 @@ export function WorkshopPortal({
       `/api/workshop/jobs/${selectedJob.id}/updates`,
       {
         retryOnTransient: true,
-        timeoutMs: 12_000,
+        timeoutMs: 24_000,
         headers: authHeaders(),
       },
     )
@@ -450,7 +450,7 @@ export function WorkshopPortal({
       }>('/api/workshop/jobs', {
         method: 'POST',
         retryOnDbWakeup: true,
-        timeoutMs: 15_000,
+        timeoutMs: 26_000,
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           customer_id: Number(newJobCustomerId),
@@ -505,7 +505,7 @@ export function WorkshopPortal({
         {
           method: 'PATCH',
           retryOnDbWakeup: true,
-          timeoutMs: 15_000,
+          timeoutMs: 26_000,
           headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             assigned_mechanic_user_id: editAssignedMechanicId
@@ -557,7 +557,7 @@ export function WorkshopPortal({
         {
           method: 'PATCH',
           retryOnDbWakeup: true,
-          timeoutMs: 15_000,
+          timeoutMs: 26_000,
           headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify(payload),
         },
@@ -591,7 +591,7 @@ export function WorkshopPortal({
     const result = await apiFetchJson<{ message?: string; error?: string }>(endpoint, {
       method: 'PATCH',
       retryOnDbWakeup: true,
-      timeoutMs: 15_000,
+      timeoutMs: 26_000,
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ status }),
     });
@@ -623,7 +623,7 @@ export function WorkshopPortal({
       }>('/api/admin/staff', {
         method: 'POST',
         retryOnDbWakeup: true,
-        timeoutMs: 15_000,
+        timeoutMs: 26_000,
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           full_name: staffFullName,
@@ -675,7 +675,7 @@ export function WorkshopPortal({
       {
         method: 'PATCH',
         retryOnDbWakeup: true,
-        timeoutMs: 15_000,
+        timeoutMs: 26_000,
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           role: draft.role,
@@ -712,7 +712,7 @@ export function WorkshopPortal({
       }>('/api/workshop/account/change-password', {
         method: 'POST',
         retryOnDbWakeup: true,
-        timeoutMs: 15_000,
+        timeoutMs: 26_000,
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           current_password: ownCurrentPassword,
@@ -767,7 +767,7 @@ export function WorkshopPortal({
       }>('/api/workshop/account/email', {
         method: 'PATCH',
         retryOnDbWakeup: true,
-        timeoutMs: 15_000,
+        timeoutMs: 26_000,
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           new_email: ownNewEmail,

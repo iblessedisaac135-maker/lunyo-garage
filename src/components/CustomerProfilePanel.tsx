@@ -198,7 +198,7 @@ export function CustomerProfilePanel({
       }>(`/api/customers/${customer.id}`, {
         method: 'PATCH',
         retryOnDbWakeup: true,
-        timeoutMs: 15_000,
+        timeoutMs: 26_000,
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -279,7 +279,7 @@ export function CustomerProfilePanel({
       }>(`/api/customers/${customer.id}/email-change-request`, {
         method: 'POST',
         retryOnDbWakeup: true,
-        timeoutMs: 15_000,
+        timeoutMs: 26_000,
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -325,7 +325,7 @@ export function CustomerProfilePanel({
       {
         method: 'DELETE',
         retryOnDbWakeup: true,
-        timeoutMs: 12_000,
+        timeoutMs: 24_000,
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       },
     );

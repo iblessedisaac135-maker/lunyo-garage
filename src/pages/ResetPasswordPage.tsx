@@ -75,7 +75,7 @@ export function ResetPasswordPage() {
         }>('/api/auth/reset-password/validate', {
           method: 'POST',
           retryOnTransient: true,
-          timeoutMs: 12_000,
+          timeoutMs: 24_000,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ token: initialUrlToken }),
         });
@@ -183,7 +183,7 @@ export function ResetPasswordPage() {
       }>('/api/auth/reset-password', {
         method: 'POST',
         retryOnDbWakeup: true,
-        timeoutMs: 15_000,
+        timeoutMs: 26_000,
         headers: {
           'Content-Type': 'application/json',
         },

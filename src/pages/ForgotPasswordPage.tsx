@@ -80,7 +80,7 @@ export function ForgotPasswordPage() {
       }>('/api/auth/forgot-password', {
         method: 'POST',
         retryOnDbWakeup: true,
-        timeoutMs: 15_000,
+        timeoutMs: 26_000,
         headers: {
           'Content-Type': 'application/json',
         },

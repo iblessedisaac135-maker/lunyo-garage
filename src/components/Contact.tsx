@@ -133,7 +133,7 @@ export function Contact({
       }>('/api/inquiries', {
         method: 'POST',
         retryOnDbWakeup: true,
-        timeoutMs: 14_000,
+        timeoutMs: 26_000,
         headers: {
           'Content-Type': 'application/json',
         },

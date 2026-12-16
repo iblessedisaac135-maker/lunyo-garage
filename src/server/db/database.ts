@@ -225,6 +225,8 @@ function resolveSchemaSqlPath(): string {
   const currentDir = resolveCurrentDir();
   const candidates = [
     path.resolve(process.cwd(), 'database', 'schema.postgres.sql'),
+    path.resolve(currentDir, '..', 'database', 'schema.postgres.sql'),
+    path.resolve(currentDir, '..', '..', 'database', 'schema.postgres.sql'),
     path.resolve(currentDir, '..', '..', '..', 'database', 'schema.postgres.sql'),
     '/var/task/database/schema.postgres.sql',
   ];
@@ -242,6 +244,8 @@ function resolveMigrationSqlPaths(): string[] {
   const currentDir = resolveCurrentDir();
   const dirCandidates = [
     path.resolve(process.cwd(), 'database', 'migrations'),
+    path.resolve(currentDir, '..', 'database', 'migrations'),
+    path.resolve(currentDir, '..', '..', 'database', 'migrations'),
     path.resolve(currentDir, '..', '..', '..', 'database', 'migrations'),
     '/var/task/database/migrations',
   ];
@@ -277,15 +281,19 @@ export function getPool(): Pool {
     throw new DatabaseNotConfiguredError();
   }
 
+  const isServerless = Boolean(
+    process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME,
+  );
+
   const pool = new Pool({
     connectionString,
     ssl: resolveSslOption(connectionString),
-    max: 3,
-    idleTimeoutMillis: 5_000,
-    connectionTimeoutMillis: 6_500,
-    query_timeout: 7_500,
-    statement_timeout: 7_500,
-    allowExitOnIdle: true,
+    max: isServerless ? 3 : 8,
+    idleTimeoutMillis: isServerless ? 10_000 : 30_000,
+    connectionTimeoutMillis: 10_000,
+    query_timeout: 12_000,
+    statement_timeout: 12_000,
+    allowExitOnIdle: isServerless,
   });
 
   pool.on('error', (err) => {
@@ -442,6 +450,10 @@ export async function query<T extends QueryResultRow = QueryResultRow>(
       if (isTransientDatabaseError(error)) {
         resetBrokenPool();
         if (attempt < 2) {
+          console.warn(
+            'Transient PostgreSQL query error; resetting pool and retrying once:',
+            error instanceof Error ? error.message : error,
+          );
           await sleep(250);
           continue;
         }
@@ -489,6 +501,10 @@ export async function runInTransaction<T>(
       if (isTransientDatabaseError(error)) {
         resetBrokenPool();
         if (attempt < 2) {
+          console.warn(
+            'Transient PostgreSQL transaction connect error; resetting pool and retrying once:',
+            error instanceof Error ? error.message : error,
+          );
           await sleep(250);
           continue;
         }

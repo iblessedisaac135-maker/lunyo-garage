@@ -57,7 +57,7 @@ export function CustomerSignInForm({
     let active = true;
     apiFetchJson<{ adminExists?: boolean; setupSecretRequired?: boolean }>(
       '/api/auth/admin-bootstrap/status',
-      { timeoutMs: 10_000, retryOnTransient: true },
+      { timeoutMs: 22_000, retryOnTransient: true },
     ).then((result) => {
       if (active && result.ok && result.data?.adminExists === false) {
         setCanClaimAdmin(true);
@@ -107,7 +107,7 @@ export function CustomerSignInForm({
       }>('/api/auth/login', {
         method: 'POST',
         retryOnTransient: true,
-        timeoutMs: 15_000,
+        timeoutMs: 26_000,
         headers: {
           'Content-Type': 'application/json',
         },
@@ -170,7 +170,7 @@ export function CustomerSignInForm({
       }>('/api/auth/admin-bootstrap', {
         method: 'POST',
         retryOnDbWakeup: true,
-        timeoutMs: 15_000,
+        timeoutMs: 28_000,
         headers: {
           'Content-Type': 'application/json',
         },

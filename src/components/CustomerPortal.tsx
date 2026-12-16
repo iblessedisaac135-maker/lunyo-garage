@@ -168,7 +168,7 @@ export function CustomerPortal({
         error?: string;
       }>(`/api/customers/${initialCustomer.id}`, {
         retryOnTransient: true,
-        timeoutMs: 14_000,
+        timeoutMs: 24_000,
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
       const data = result.data;
@@ -240,7 +240,7 @@ export function CustomerPortal({
       }>(`/api/customers/${customer.id}/vehicles`, {
         method: 'POST',
         retryOnDbWakeup: true,
-        timeoutMs: 15_000,
+        timeoutMs: 26_000,
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -279,7 +279,7 @@ export function CustomerPortal({
     const result = await apiFetchJson(`/api/vehicles/${vehicleId}`, {
       method: 'DELETE',
       retryOnDbWakeup: true,
-      timeoutMs: 12_000,
+      timeoutMs: 24_000,
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     });
     if (result.ok) {
@@ -299,7 +299,7 @@ export function CustomerPortal({
       }>(`/api/customers/${customer.id}/service-requests`, {
         method: 'POST',
         retryOnDbWakeup: true,
-        timeoutMs: 15_000,
+        timeoutMs: 26_000,
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -335,7 +335,7 @@ export function CustomerPortal({
     const result = await apiFetchJson(`/api/service-requests/${requestId}`, {
       method: 'DELETE',
       retryOnDbWakeup: true,
-      timeoutMs: 12_000,
+      timeoutMs: 24_000,
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     });
     if (result.ok) {
@@ -355,7 +355,7 @@ export function CustomerPortal({
       }>(`/api/customers/${customer.id}/appointments`, {
         method: 'POST',
         retryOnDbWakeup: true,
-        timeoutMs: 15_000,
+        timeoutMs: 26_000,
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -394,7 +394,7 @@ export function CustomerPortal({
     const result = await apiFetchJson(`/api/appointments/${appointmentId}`, {
       method: 'DELETE',
       retryOnDbWakeup: true,
-      timeoutMs: 12_000,
+      timeoutMs: 24_000,
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     });
     if (result.ok) {
@@ -411,7 +411,7 @@ export function CustomerPortal({
         `/api/customers/${otherCustomerId}`,
         {
           retryOnTransient: true,
-          timeoutMs: 12_000,
+          timeoutMs: 24_000,
           headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         },
       );

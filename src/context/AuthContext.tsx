@@ -95,7 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }>('/api/auth/session', {
           method: 'GET',
           retryOnTransient: true,
-          timeoutMs: 12_000,
+          timeoutMs: 22_000,
         });
 
         if (!active) return;

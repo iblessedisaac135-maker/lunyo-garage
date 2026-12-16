@@ -64,14 +64,23 @@ export function enforceSameOriginCookieMutation(
   }
 
   const allowedHosts = new Set<string>();
-  const hostHeader = normalizeHost(req.get('x-forwarded-host') || req.get('host'));
-  if (hostHeader) allowedHosts.add(hostHeader);
+  const forwardedHost = normalizeHost(req.get('x-forwarded-host'));
+  if (forwardedHost) allowedHosts.add(forwardedHost);
+
+  const directHost = normalizeHost(req.get('host'));
+  if (directHost) allowedHosts.add(directHost);
 
   const appUrlHost = extractUrlOriginHost(process.env.APP_URL?.trim());
   if (appUrlHost) allowedHosts.add(appUrlHost);
 
   const netlifyUrlHost = extractUrlOriginHost(process.env.URL?.trim());
   if (netlifyUrlHost) allowedHosts.add(netlifyUrlHost);
+
+  const vercelHost = normalizeHost(process.env.VERCEL_URL?.trim());
+  if (vercelHost) allowedHosts.add(vercelHost);
+
+  const vercelProdHost = normalizeHost(process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim());
+  if (vercelProdHost) allowedHosts.add(vercelProdHost);
 
   if (allowedHosts.size > 0 && !allowedHosts.has(originHost)) {
     res.status(403).json({

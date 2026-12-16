@@ -52,6 +52,7 @@ interface AuthContextValue {
   establishSession: (token: string, customer: CustomerAccount) => void;
   establishStaffSession: (token: string, staffUser: StaffAccount) => void;
   updateSessionCustomer: (customer: CustomerAccount) => void;
+  updateStaffSessionCredentials: (updates: { email?: string; token?: string }) => void;
   signOut: () => Promise<void>;
   forceClearExpiredSession: () => void;
   clearSessionAfterPasswordReset: () => void;
@@ -163,6 +164,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateSessionCustomer = useCallback((customer: CustomerAccount) => {
     setSession((prev) => (prev ? { ...prev, customer } : null));
   }, []);
+
+  const updateStaffSessionCredentials = useCallback(
+    (updates: { email?: string; token?: string }) => {
+      setSession((prev) => {
+        if (!prev || !prev.staffUser) return prev;
+        return {
+          ...prev,
+          token: updates.token !== undefined ? updates.token : prev.token,
+          staffUser: {
+            ...prev.staffUser,
+            ...(updates.email !== undefined ? { email: updates.email } : {}),
+          },
+        };
+      });
+    },
+    [],
+  );
 
   const clearLocalCredentials = useCallback(
     (notice: AuthNotice | null, redirectTo: PageRoute = '/login') => {
@@ -288,6 +306,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         establishSession,
         establishStaffSession,
         updateSessionCustomer,
+        updateStaffSessionCredentials,
         signOut,
         forceClearExpiredSession,
         clearSessionAfterPasswordReset,

@@ -38,6 +38,8 @@ import {
 } from '../controllers/customerController.ts';
 import {
   assignJobMechanic,
+  changeOwnWorkshopEmail,
+  changeOwnWorkshopPassword,
   createJobCard,
   createPublicInquiry,
   createStaffAccount,
@@ -358,6 +360,20 @@ export function createApiRouter() {
     asyncHandler(requireAuth),
     asyncHandler(requireRole('manager', 'staff', 'admin', 'super_admin')),
     asyncHandler(listCustomersForStaff),
+  );
+
+  // Authenticated Workshop & Administrator Own Account Security (Password & Email updates)
+  router.post(
+    '/workshop/account/change-password',
+    asyncHandler(requireAuth),
+    asyncHandler(requireRole('mechanic', 'manager', 'admin', 'super_admin', 'staff')),
+    asyncHandler(changeOwnWorkshopPassword),
+  );
+  router.patch(
+    '/workshop/account/email',
+    asyncHandler(requireAuth),
+    asyncHandler(requireRole('mechanic', 'manager', 'admin', 'super_admin', 'staff')),
+    asyncHandler(changeOwnWorkshopEmail),
   );
 
   // Administrator-Only Account Provisioning, Role Matrix & Security Audit Routes

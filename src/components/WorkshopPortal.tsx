@@ -4,7 +4,11 @@ import {
   CalendarClock,
   CheckCircle2,
   ClipboardList,
+  Eye,
+  EyeOff,
+  KeyRound,
   LogOut,
+  Mail,
   MailCheck,
   Plus,
   RefreshCw,
@@ -141,15 +145,17 @@ interface WorkshopPortalProps {
   staffUser: StaffAccount;
   onSignedOut: () => void | Promise<void>;
   onSessionExpired?: () => void;
+  onStaffCredentialsUpdated?: (updates: { email?: string; token?: string }) => void;
 }
 
-type WorkshopTab = 'jobs' | 'requests' | 'inquiries' | 'customers' | 'staff' | 'audit';
+type WorkshopTab = 'jobs' | 'requests' | 'inquiries' | 'customers' | 'staff' | 'audit' | 'account';
 
 export function WorkshopPortal({
   token,
   staffUser,
   onSignedOut,
   onSessionExpired,
+  onStaffCredentialsUpdated,
 }: WorkshopPortalProps) {
   const isMechanicOnly = staffUser.role === 'mechanic';
   const isSuperAdmin = staffUser.role === 'super_admin';
@@ -224,6 +230,17 @@ export function WorkshopPortal({
   const [staffEdits, setStaffEdits] = useState<
     Record<number, { role: string; status: string }>
   >({});
+
+  // Own Account Security state (Change Password & Change Email)
+  const [ownCurrentPassword, setOwnCurrentPassword] = useState('');
+  const [ownNewPassword, setOwnNewPassword] = useState('');
+  const [ownConfirmPassword, setOwnConfirmPassword] = useState('');
+  const [showOwnPasswords, setShowOwnPasswords] = useState(false);
+  const [changingOwnPassword, setChangingOwnPassword] = useState(false);
+
+  const [ownNewEmail, setOwnNewEmail] = useState('');
+  const [ownEmailPassword, setOwnEmailPassword] = useState('');
+  const [changingOwnEmail, setChangingOwnEmail] = useState(false);
 
   const authHeaders = useCallback(
     (extra?: Record<string, string>): HeadersInit => ({
@@ -675,6 +692,111 @@ export function WorkshopPortal({
     }
   };
 
+  const handleChangeOwnPassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setActionNotice(null);
+    setChangingOwnPassword(true);
+
+    try {
+      const response = await fetch('/api/workshop/account/change-password', {
+        method: 'POST',
+        credentials: 'include',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          current_password: ownCurrentPassword,
+          new_password: ownNewPassword,
+          confirm_password: ownConfirmPassword,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 401 && !data?.fieldErrors?.current_password) {
+          onSessionExpired?.();
+          return;
+        }
+        const firstErr =
+          data?.fieldErrors && typeof data.fieldErrors === 'object'
+            ? Object.values(data.fieldErrors).find((v) => typeof v === 'string')
+            : null;
+        setActionNotice({
+          type: 'error',
+          message: (firstErr as string) || data?.error || 'Could not update your password.',
+        });
+        return;
+      }
+
+      if (typeof data?.token === 'string' && data.token) {
+        onStaffCredentialsUpdated?.({ token: data.token });
+      }
+      setOwnCurrentPassword('');
+      setOwnNewPassword('');
+      setOwnConfirmPassword('');
+      setActionNotice({
+        type: 'success',
+        message: data?.message || 'Your password has been updated securely.',
+      });
+    } catch {
+      setActionNotice({
+        type: 'error',
+        message: 'Network error while updating your password.',
+      });
+    } finally {
+      setChangingOwnPassword(false);
+    }
+  };
+
+  const handleChangeOwnEmail = async (e: FormEvent) => {
+    e.preventDefault();
+    setActionNotice(null);
+    setChangingOwnEmail(true);
+
+    try {
+      const response = await fetch('/api/workshop/account/email', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          new_email: ownNewEmail,
+          current_password: ownEmailPassword,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 401 && !data?.fieldErrors?.current_password) {
+          onSessionExpired?.();
+          return;
+        }
+        const firstErr =
+          data?.fieldErrors && typeof data.fieldErrors === 'object'
+            ? Object.values(data.fieldErrors).find((v) => typeof v === 'string')
+            : null;
+        setActionNotice({
+          type: 'error',
+          message: (firstErr as string) || data?.error || 'Could not update your email address.',
+        });
+        return;
+      }
+
+      if (typeof data?.email === 'string' && data.email) {
+        onStaffCredentialsUpdated?.({ email: data.email });
+      }
+      setOwnNewEmail('');
+      setOwnEmailPassword('');
+      setActionNotice({
+        type: 'success',
+        message: data?.message || 'Your sign-in email has been updated.',
+      });
+      await loadWorkshop();
+    } catch {
+      setActionNotice({
+        type: 'error',
+        message: 'Network error while updating your email address.',
+      });
+    } finally {
+      setChangingOwnEmail(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="rounded-lg border border-white/10 bg-[#121216] p-8 text-center text-sm text-[#D6D3CD]">
@@ -729,6 +851,7 @@ export function WorkshopPortal({
         ]
       : []),
     ...(isAdmin ? [{ id: 'audit' as const, label: 'Audit Logs' }] : []),
+    { id: 'account' as const, label: 'Account Security' },
   ];
 
   return (
@@ -1832,6 +1955,144 @@ export function WorkshopPortal({
               ))}
             </ul>
           )}
+        </div>
+      )}
+
+      {/* TAB 7: MY ACCOUNT SECURITY (Change Own Password & Email) */}
+      {activeTab === 'account' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="rounded-lg border border-[#D4AF37]/30 bg-[#121216] p-6">
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-[#D4AF37]" aria-hidden="true" />
+                <h3 className="font-display text-lg font-bold text-[#F5F3EE]">
+                  Change Account Password
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowOwnPasswords((prev) => !prev)}
+                className="inline-flex items-center gap-1 text-xs text-[#A8A29E] hover:text-[#D4AF37] cursor-pointer"
+              >
+                {showOwnPasswords ? (
+                  <>
+                    <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Hide</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Show</span>
+                  </>
+                )}
+              </button>
+            </div>
+            <p className="mt-3 text-xs leading-relaxed text-[#A8A29E]">
+              Use a unique strong password never used on Gmail, social media, or other accounts
+              (8+ characters with uppercase, lowercase, number, and symbol). Changing your password
+              signs out all old browser sessions automatically.
+            </p>
+
+            <form onSubmit={handleChangeOwnPassword} className="mt-4 space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#D6D3CD]">
+                  Current Password
+                </label>
+                <input
+                  type={showOwnPasswords ? 'text' : 'password'}
+                  required
+                  value={ownCurrentPassword}
+                  onChange={(e) => setOwnCurrentPassword(e.target.value)}
+                  className="w-full rounded-md border border-white/15 bg-[#09090B] px-3 py-2 text-sm text-[#F5F3EE] focus:border-[#D4AF37] focus:outline-none"
+                  placeholder="Enter your current password"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#D6D3CD]">
+                  New Unique Password
+                </label>
+                <input
+                  type={showOwnPasswords ? 'text' : 'password'}
+                  required
+                  value={ownNewPassword}
+                  onChange={(e) => setOwnNewPassword(e.target.value)}
+                  className="w-full rounded-md border border-white/15 bg-[#09090B] px-3 py-2 text-sm text-[#F5F3EE] focus:border-[#D4AF37] focus:outline-none"
+                  placeholder="Strong unique password (e.g. Ecg#Admin2026!)"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#D6D3CD]">
+                  Confirm New Password
+                </label>
+                <input
+                  type={showOwnPasswords ? 'text' : 'password'}
+                  required
+                  value={ownConfirmPassword}
+                  onChange={(e) => setOwnConfirmPassword(e.target.value)}
+                  className="w-full rounded-md border border-white/15 bg-[#09090B] px-3 py-2 text-sm text-[#F5F3EE] focus:border-[#D4AF37] focus:outline-none"
+                  placeholder="Re-enter your new password"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={changingOwnPassword}
+                className="inline-flex min-h-[42px] w-full items-center justify-center rounded-md bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-[#09090B] hover:bg-[#E5C158] disabled:opacity-60 cursor-pointer"
+              >
+                {changingOwnPassword ? 'Updating Password...' : 'Update Password Securely'}
+              </button>
+            </form>
+          </div>
+
+          <div className="rounded-lg border border-white/10 bg-[#121216] p-6">
+            <div className="flex items-center gap-2 border-b border-white/10 pb-3">
+              <Mail className="h-4 w-4 text-[#D4AF37]" aria-hidden="true" />
+              <h3 className="font-display text-lg font-bold text-[#F5F3EE]">
+                Update Sign-In Email Address
+              </h3>
+            </div>
+            <p className="mt-3 text-xs leading-relaxed text-[#A8A29E]">
+              Current sign-in email:{' '}
+              <span className="font-mono font-semibold text-[#F5F3EE]">{staffUser.email}</span>.
+              Updating it changes your login email across your user, staff, and administrator
+              records immediately.
+            </p>
+
+            <form onSubmit={handleChangeOwnEmail} className="mt-4 space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#D6D3CD]">
+                  New Email Address
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={ownNewEmail}
+                  onChange={(e) => setOwnNewEmail(e.target.value)}
+                  className="w-full rounded-md border border-white/15 bg-[#09090B] px-3 py-2 text-sm text-[#F5F3EE] focus:border-[#D4AF37] focus:outline-none"
+                  placeholder="admin@entebbecentralgarage.com"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#D6D3CD]">
+                  Confirm with Current Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={ownEmailPassword}
+                  onChange={(e) => setOwnEmailPassword(e.target.value)}
+                  className="w-full rounded-md border border-white/15 bg-[#09090B] px-3 py-2 text-sm text-[#F5F3EE] focus:border-[#D4AF37] focus:outline-none"
+                  placeholder="Enter your current password to confirm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={changingOwnEmail}
+                className="inline-flex min-h-[42px] w-full items-center justify-center rounded-md border border-[#D4AF37]/50 bg-transparent px-4 py-2 text-xs font-semibold text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#09090B] disabled:opacity-60 cursor-pointer"
+              >
+                {changingOwnEmail ? 'Saving New Email...' : 'Update Sign-In Email'}
+              </button>
+            </form>
+          </div>
         </div>
       )}
     </div>

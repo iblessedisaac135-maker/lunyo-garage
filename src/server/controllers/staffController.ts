@@ -9,8 +9,8 @@ import {
 } from '../db/database.ts';
 import type { AuthenticatedRequest } from '../middleware/ownershipGuard.ts';
 import { getNowEat } from '../utils/eatTime.ts';
-import { hashPassword } from '../utils/password.ts';
-import { extractClientIp } from '../utils/sessionCookie.ts';
+import { generateSessionToken, hashPassword, verifyPassword } from '../utils/password.ts';
+import { extractClientIp, setSessionCookie } from '../utils/sessionCookie.ts';
 import {
   normalizePhone,
   validateEmailAddress,
@@ -19,6 +19,8 @@ import {
 import {
   validateAppointmentStatusUpdate,
   validateAssignMechanicRequest,
+  validateChangeOwnEmailRequest,
+  validateChangeOwnPasswordRequest,
   validateCreateJobCardRequest,
   validateCreateStaffRequest,
   validateServiceRequestStatusUpdate,
@@ -1769,6 +1771,262 @@ export async function updateStaffAccount(
 
     res.status(200).json({ message: 'Staff account updated successfully.' });
   } catch (error) {
+    next(error);
+  }
+}
+
+const STAFF_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+
+export async function changeOwnWorkshopPassword(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  const actor = req.authUser!;
+  const validation = validateChangeOwnPasswordRequest(req.body);
+  if (validation.valid === false) {
+    res.status(400).json({
+      error: validation.message,
+      fieldErrors: validation.fieldErrors,
+    });
+    return;
+  }
+
+  const { currentPassword, newPassword } = validation.data;
+  const clientIp = extractClientIp(req);
+
+  try {
+    const userRow = await queryOne<{
+      id: string | number;
+      password_hash: string;
+      role: string;
+      status: string;
+    }>(
+      "SELECT id, password_hash, role, status FROM users WHERE id = $1 AND role != 'customer' LIMIT 1",
+      [actor.userId],
+    );
+
+    if (!userRow || userRow.status !== 'active') {
+      res.status(403).json({ error: 'Active workshop or administrator account not found.' });
+      return;
+    }
+
+    const passwordMatches = await verifyPassword(currentPassword, userRow.password_hash);
+    if (!passwordMatches) {
+      res.status(401).json({
+        error: 'Current password is incorrect.',
+        fieldErrors: { current_password: 'Current password is incorrect.' },
+      });
+      return;
+    }
+
+    const newPasswordHash = await hashPassword(newPassword);
+    const nowEat = getNowEat();
+    const { rawToken, tokenHash } = generateSessionToken();
+    const expiresAtMs = Date.now() + STAFF_SESSION_TTL_MS;
+
+    await runInTransaction(async (client) => {
+      await client.query(
+        `UPDATE users
+         SET password_hash = $1,
+             updated_at_eat_iso = $2,
+             updated_at_eat_display = $3
+         WHERE id = $4`,
+        [newPasswordHash, nowEat.iso, nowEat.display, actor.userId],
+      );
+
+      if (userRow.role === 'admin' || userRow.role === 'super_admin') {
+        await client.query(
+          `UPDATE administrators
+           SET updated_at_eat_iso = $1,
+               updated_at_eat_display = $2
+           WHERE user_id = $3`,
+          [nowEat.iso, nowEat.display, actor.userId],
+        );
+      }
+
+      // Revoke all previous sessions and issue a fresh active session for this device
+      await client.query('DELETE FROM sessions WHERE user_id = $1', [actor.userId]);
+      await client.query(
+        `INSERT INTO sessions (
+          user_id,
+          customer_id,
+          token_hash,
+          expires_at_ms,
+          created_at_eat_iso
+        ) VALUES ($1, NULL, $2, $3, $4)`,
+        [actor.userId, tokenHash, expiresAtMs, nowEat.iso],
+      );
+
+      await client.query(
+        `INSERT INTO audit_logs (
+          actor_user_id,
+          target_customer_id,
+          action,
+          details,
+          ip_address,
+          occurred_at_eat_iso,
+          occurred_at_eat_display
+        ) VALUES ($1, NULL, 'STAFF_OR_ADMIN_PASSWORD_CHANGED', $2, $3, $4, $5)`,
+        [
+          actor.userId,
+          `Updated password for ${userRow.role} account #${actor.userId} and rotated all active sessions.`,
+          clientIp,
+          nowEat.iso,
+          nowEat.display,
+        ],
+      );
+    });
+
+    setSessionCookie(req, res, rawToken, STAFF_SESSION_TTL_MS);
+
+    res.status(200).json({
+      message: 'Password updated securely. All previous sign-in sessions were revoked.',
+      token: rawToken,
+      updatedAtEatDisplay: nowEat.display,
+    });
+  } catch (error) {
+    if (error instanceof DatabaseNotConfiguredError) {
+      next(error);
+      return;
+    }
+    next(error);
+  }
+}
+
+export async function changeOwnWorkshopEmail(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  const actor = req.authUser!;
+  const validation = validateChangeOwnEmailRequest(req.body);
+  if (validation.valid === false) {
+    res.status(400).json({
+      error: validation.message,
+      fieldErrors: validation.fieldErrors,
+    });
+    return;
+  }
+
+  const { newEmail, currentPassword } = validation.data;
+  const clientIp = extractClientIp(req);
+
+  try {
+    const userRow = await queryOne<{
+      id: string | number;
+      email: string;
+      password_hash: string;
+      role: string;
+      status: string;
+    }>(
+      "SELECT id, email, password_hash, role, status FROM users WHERE id = $1 AND role != 'customer' LIMIT 1",
+      [actor.userId],
+    );
+
+    if (!userRow || userRow.status !== 'active') {
+      res.status(403).json({ error: 'Active workshop or administrator account not found.' });
+      return;
+    }
+
+    if (userRow.email.toLowerCase() === newEmail) {
+      res.status(400).json({
+        error: 'Enter a different email address from your current sign-in email.',
+        fieldErrors: { new_email: 'Enter a different email address.' },
+      });
+      return;
+    }
+
+    const passwordMatches = await verifyPassword(currentPassword, userRow.password_hash);
+    if (!passwordMatches) {
+      res.status(401).json({
+        error: 'Current password is incorrect.',
+        fieldErrors: { current_password: 'Current password is incorrect.' },
+      });
+      return;
+    }
+
+    const duplicateUser = await queryOne<{ id: string | number }>(
+      'SELECT id FROM users WHERE email = $1 AND id != $2 LIMIT 1',
+      [newEmail, actor.userId],
+    );
+    if (duplicateUser) {
+      res.status(409).json({
+        error: 'Another account already uses this email address.',
+        fieldErrors: { new_email: 'This email address is already registered.' },
+      });
+      return;
+    }
+
+    const nowEat = getNowEat();
+
+    await runInTransaction(async (client) => {
+      await client.query(
+        `UPDATE users
+         SET email = $1,
+             updated_at_eat_iso = $2,
+             updated_at_eat_display = $3
+         WHERE id = $4`,
+        [newEmail, nowEat.iso, nowEat.display, actor.userId],
+      );
+
+      await client.query(
+        `UPDATE staff_profiles
+         SET email = $1,
+             updated_at_eat_iso = $2,
+             updated_at_eat_display = $3
+         WHERE user_id = $4`,
+        [newEmail, nowEat.iso, nowEat.display, actor.userId],
+      );
+
+      if (userRow.role === 'admin' || userRow.role === 'super_admin') {
+        await client.query(
+          `UPDATE administrators
+           SET email = $1,
+               updated_at_eat_iso = $2,
+               updated_at_eat_display = $3
+           WHERE user_id = $4`,
+          [newEmail, nowEat.iso, nowEat.display, actor.userId],
+        );
+      }
+
+      await client.query(
+        `INSERT INTO audit_logs (
+          actor_user_id,
+          target_customer_id,
+          action,
+          details,
+          ip_address,
+          occurred_at_eat_iso,
+          occurred_at_eat_display
+        ) VALUES ($1, NULL, 'STAFF_OR_ADMIN_EMAIL_CHANGED', $2, $3, $4, $5)`,
+        [
+          actor.userId,
+          `Updated sign-in email for ${userRow.role} account #${actor.userId} from ${userRow.email} to ${newEmail}.`,
+          clientIp,
+          nowEat.iso,
+          nowEat.display,
+        ],
+      );
+    });
+
+    res.status(200).json({
+      message: 'Sign-in email updated successfully.',
+      email: newEmail,
+      updatedAtEatDisplay: nowEat.display,
+    });
+  } catch (error) {
+    if (error instanceof DatabaseNotConfiguredError) {
+      next(error);
+      return;
+    }
+    if (isUniqueViolation(error)) {
+      res.status(409).json({
+        error: 'Another account already uses this email address.',
+        fieldErrors: { new_email: 'This email address is already registered.' },
+      });
+      return;
+    }
     next(error);
   }
 }

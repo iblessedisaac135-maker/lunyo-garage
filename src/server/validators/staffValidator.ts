@@ -608,3 +608,122 @@ export function validateAppointmentStatusUpdate(
   }
   return { valid: true, data: { status: statusRaw as AppointmentStatus } };
 }
+
+export interface SanitizedChangeOwnPasswordPayload {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export function validateChangeOwnPasswordRequest(
+  rawBody: unknown,
+): ValidationOutcome<SanitizedChangeOwnPasswordPayload> {
+  if (!assertPlainObject(rawBody)) {
+    return { valid: false, message: 'Invalid password update payload.', fieldErrors: {} };
+  }
+
+  const forbiddenKeys = ['role', 'status', 'permissions', 'id', 'user_id', 'is_admin'];
+  if (Object.keys(rawBody).some((key) => forbiddenKeys.includes(key))) {
+    return {
+      valid: false,
+      message: 'Protected system attributes cannot be supplied in this request.',
+      fieldErrors: {},
+    };
+  }
+
+  const fieldErrors: Record<string, string> = {};
+  const currentPassword =
+    typeof rawBody.current_password === 'string' ? rawBody.current_password : '';
+  const newPassword = typeof rawBody.new_password === 'string' ? rawBody.new_password : '';
+  const confirmPassword =
+    typeof rawBody.confirm_password === 'string' ? rawBody.confirm_password : '';
+
+  if (!currentPassword) {
+    fieldErrors.current_password = 'Enter your current password.';
+  } else if (currentPassword.length > 128) {
+    fieldErrors.current_password = 'Current password exceeds maximum length.';
+  }
+
+  const strength = evaluatePasswordStrength(newPassword);
+  if (!strength.valid && strength.error) {
+    fieldErrors.new_password = strength.error;
+  } else if (currentPassword && newPassword === currentPassword) {
+    fieldErrors.new_password =
+      'Choose a new unique password that is different from your current password.';
+  }
+
+  if (!confirmPassword) {
+    fieldErrors.confirm_password = 'Please confirm your new password.';
+  } else if (newPassword !== confirmPassword) {
+    fieldErrors.confirm_password = 'New passwords do not match.';
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return {
+      valid: false,
+      message: 'Please correct the highlighted password fields.',
+      fieldErrors,
+    };
+  }
+
+  return {
+    valid: true,
+    data: {
+      currentPassword,
+      newPassword,
+    },
+  };
+}
+
+export interface SanitizedChangeOwnEmailPayload {
+  newEmail: string;
+  currentPassword: string;
+}
+
+export function validateChangeOwnEmailRequest(
+  rawBody: unknown,
+): ValidationOutcome<SanitizedChangeOwnEmailPayload> {
+  if (!assertPlainObject(rawBody)) {
+    return { valid: false, message: 'Invalid email update payload.', fieldErrors: {} };
+  }
+
+  const forbiddenKeys = ['role', 'status', 'permissions', 'id', 'user_id', 'is_admin'];
+  if (Object.keys(rawBody).some((key) => forbiddenKeys.includes(key))) {
+    return {
+      valid: false,
+      message: 'Protected system attributes cannot be supplied in this request.',
+      fieldErrors: {},
+    };
+  }
+
+  const fieldErrors: Record<string, string> = {};
+  const emailCheck = validateEmailAddress(
+    typeof rawBody.new_email === 'string' ? rawBody.new_email : '',
+  );
+  if (!emailCheck.valid && emailCheck.error) {
+    fieldErrors.new_email = emailCheck.error;
+  }
+
+  const currentPassword =
+    typeof rawBody.current_password === 'string' ? rawBody.current_password : '';
+  if (!currentPassword) {
+    fieldErrors.current_password = 'Enter your current password to confirm this email change.';
+  } else if (currentPassword.length > 128) {
+    fieldErrors.current_password = 'Current password exceeds maximum length.';
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return {
+      valid: false,
+      message: 'Please correct the highlighted email fields.',
+      fieldErrors,
+    };
+  }
+
+  return {
+    valid: true,
+    data: {
+      newEmail: emailCheck.sanitized,
+      currentPassword,
+    },
+  };
+}

@@ -3,7 +3,7 @@ import { WorkshopPortal } from '../components/WorkshopPortal';
 import { useAuth } from '../context/AuthContext';
 
 export function WorkshopPage() {
-  const { session, forceClearExpiredSession, signOut } = useAuth();
+  const { session, forceClearExpiredSession, signOut, updateStaffSessionCredentials } = useAuth();
 
   if (!session?.staffUser) {
     return null;
@@ -25,6 +25,7 @@ export function WorkshopPage() {
             staffUser={session.staffUser}
             onSignedOut={signOut}
             onSessionExpired={forceClearExpiredSession}
+            onStaffCredentialsUpdated={updateStaffSessionCredentials}
           />
         </div>
       </section>

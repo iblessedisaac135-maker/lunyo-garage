@@ -6,8 +6,14 @@ import { WorkshopPortal } from '../components/WorkshopPortal';
 import { useAuth } from '../context/AuthContext';
 
 export function RegisterPage() {
-  const { session, establishSession, signOut, updateSessionCustomer, forceClearExpiredSession } =
-    useAuth();
+  const {
+    session,
+    establishSession,
+    signOut,
+    updateSessionCustomer,
+    updateStaffSessionCredentials,
+    forceClearExpiredSession,
+  } = useAuth();
 
   return (
     <>
@@ -34,6 +40,7 @@ export function RegisterPage() {
               staffUser={session.staffUser}
               onSignedOut={signOut}
               onSessionExpired={forceClearExpiredSession}
+              onStaffCredentialsUpdated={updateStaffSessionCredentials}
             />
           ) : (
             <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12">

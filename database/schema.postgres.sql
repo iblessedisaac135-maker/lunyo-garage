@@ -8,13 +8,17 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT NOT NULL UNIQUE,
   phone_e164 TEXT NOT NULL UNIQUE CHECK (phone_e164 ~ '^\+[1-9][0-9]{6,14}$'),
   password_hash TEXT NOT NULL,
-  -- Supports Customer, Mechanic, Manager, Administrator (plus legacy 'staff'); self-registration hardcodes 'customer' on server
-  role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('customer', 'mechanic', 'manager', 'admin', 'staff')),
-  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
+  -- Supports Customer, Mechanic, Manager, Administrator, Super Administrator (plus legacy 'staff'); self-registration hardcodes 'customer' on server
+  role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('customer', 'mechanic', 'manager', 'admin', 'super_admin', 'staff')),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'suspended')),
+  created_by_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
   created_at_eat_iso TEXT NOT NULL,
   created_at_eat_display TEXT NOT NULL,
   updated_at_eat_iso TEXT NOT NULL,
-  updated_at_eat_display TEXT NOT NULL
+  updated_at_eat_display TEXT NOT NULL,
+  last_login_at_eat_iso TEXT DEFAULT NULL,
+  last_login_at_eat_display TEXT DEFAULT NULL,
+  last_login_ip TEXT DEFAULT NULL
 );
 
 CREATE TABLE IF NOT EXISTS staff_profiles (

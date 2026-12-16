@@ -6,15 +6,15 @@ import {
 } from '../../shared/validation.ts';
 import type { ValidationOutcome } from './customerValidator.ts';
 
-export type StaffRole = 'mechanic' | 'manager' | 'admin';
-export type AccountStatus = 'active' | 'suspended';
+export type StaffRole = 'mechanic' | 'manager' | 'admin' | 'super_admin';
+export type AccountStatus = 'active' | 'inactive' | 'suspended';
 export type JobCardStatus = 'Open' | 'In Progress' | 'Completed' | 'Delivered' | 'Cancelled';
 export type JobCardPriority = 'Normal' | 'Urgent' | 'Critical';
 export type ServiceRequestStatus = 'Submitted' | 'Reviewed' | 'Approved' | 'Cancelled';
 export type AppointmentStatus = 'Pending' | 'Confirmed' | 'Rescheduled' | 'Cancelled';
 
-const VALID_STAFF_ROLES = new Set<StaffRole>(['mechanic', 'manager', 'admin']);
-const VALID_STATUSES = new Set<AccountStatus>(['active', 'suspended']);
+const VALID_STAFF_ROLES = new Set<StaffRole>(['mechanic', 'manager', 'admin', 'super_admin']);
+const VALID_STATUSES = new Set<AccountStatus>(['active', 'inactive', 'suspended']);
 const VALID_JOB_STATUSES = new Set<JobCardStatus>([
   'Open',
   'In Progress',
@@ -131,6 +131,7 @@ export interface SanitizedCreateStaffPayload {
   role: StaffRole;
   jobTitle: string;
   specialization: string | null;
+  department: string | null;
   password: string;
 }
 
@@ -156,7 +157,7 @@ export function validateCreateStaffRequest(
 
   const roleRaw = typeof rawBody.role === 'string' ? rawBody.role.trim().toLowerCase() : '';
   if (!VALID_STAFF_ROLES.has(roleRaw as StaffRole)) {
-    fieldErrors.role = "Role must be 'mechanic', 'manager', or 'admin'.";
+    fieldErrors.role = "Role must be 'mechanic', 'manager', 'admin', or 'super_admin'.";
   }
 
   const jobTitle =
@@ -174,6 +175,16 @@ export function validateCreateStaffRequest(
       fieldErrors.specialization = 'Specialization must be 120 characters or fewer.';
     } else {
       specialization = cleaned;
+    }
+  }
+
+  let department: string | null = null;
+  if (typeof rawBody.department === 'string' && rawBody.department.trim()) {
+    const cleaned = rawBody.department.trim().replace(/\s+/g, ' ');
+    if (cleaned.length > 80) {
+      fieldErrors.department = 'Department must be 80 characters or fewer.';
+    } else {
+      department = cleaned;
     }
   }
 
@@ -204,6 +215,7 @@ export function validateCreateStaffRequest(
       role: roleRaw as StaffRole,
       jobTitle,
       specialization,
+      department,
       password: passwordRaw,
     },
   };
@@ -229,7 +241,7 @@ export function validateUpdateStaffRequest(
   if (rawBody.role !== undefined) {
     const roleRaw = typeof rawBody.role === 'string' ? rawBody.role.trim().toLowerCase() : '';
     if (!VALID_STAFF_ROLES.has(roleRaw as StaffRole)) {
-      fieldErrors.role = "Role must be 'mechanic', 'manager', or 'admin'.";
+      fieldErrors.role = "Role must be 'mechanic', 'manager', 'admin', or 'super_admin'.";
     } else {
       result.role = roleRaw as StaffRole;
     }
@@ -239,7 +251,7 @@ export function validateUpdateStaffRequest(
     const statusRaw =
       typeof rawBody.status === 'string' ? rawBody.status.trim().toLowerCase() : '';
     if (!VALID_STATUSES.has(statusRaw as AccountStatus)) {
-      fieldErrors.status = "Status must be 'active' or 'suspended'.";
+      fieldErrors.status = "Status must be 'active', 'inactive', or 'suspended'.";
     } else {
       result.status = statusRaw as AccountStatus;
     }

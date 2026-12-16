@@ -1,0 +1,296 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [7 0 R 9 0 R 11 0 R 13 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 5707 >>
+stream
+0.090 0.140 0.250 rg 0.00 719.89 595.28 122.00 re f
+0.140 0.390 0.720 rg 0.00 715.89 595.28 4.00 re f
+BT /F2 10.0 Tf 0.680 0.820 0.980 rg 1 0 0 1 52.00 795.89 Tm (ENTEBBE CENTRAL GARAGE MANAGEMENT SYSTEM) Tj ET
+BT /F2 22.0 Tf 1.000 1.000 1.000 rg 1 0 0 1 52.00 765.89 Tm (Beginner's Offline Learning Guide) Tj ET
+BT /F1 11.0 Tf 0.860 0.900 0.960 rg 1 0 0 1 52.00 741.89 Tm (How Your App Works: AI Studio -> GitHub -> Neon Database -> Vercel Hosting) Tj ET
+0.90 w 0.930 0.980 0.950 rg 0.180 0.550 0.340 RG 52.00 595.09 491.28 92.80 re B
+BT /F2 10.5 Tf 0.100 0.380 0.220 rg 1 0 0 1 64.00 669.89 Tm (Welcome & Congratulations!) Tj ET
+BT /F1 9.8 Tf 0.140 0.160 0.200 rg 1 0 0 1 64.00 653.89 Tm (You just took a real software project from idea to a live website where customers can register,) Tj ET
+BT /F1 9.8 Tf 0.140 0.160 0.200 rg 1 0 0 1 64.00 639.69 Tm (sign in, and save their details safely online.) Tj ET
+BT /F1 9.8 Tf 0.140 0.160 0.200 rg 1 0 0 1 64.00 625.49 Tm (Think of this guide like a simple tour of a modern car workshop: every tool has one clear job,) Tj ET
+BT /F1 9.8 Tf 0.140 0.160 0.200 rg 1 0 0 1 64.00 611.29 Tm (and together they run smoothly.) Tj ET
+0.140 0.390 0.720 rg 52.00 572.09 4.00 18.00 re f
+BT /F2 13.5 Tf 0.090 0.140 0.250 rg 1 0 0 1 64.00 576.09 Tm (1.  The 4 Stops in Your Journey \(Big Picture\)) Tj ET
+0.60 w 0.820 0.860 0.910 RG 52.00 557.09 m 543.28 557.09 l S
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 543.09 Tm (Building and running a live web app works like an assembly line with four stops. Each stop) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 528.29 Tm (passes the baton cleanly to the next one:) Tj ET
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 57.00 508.49 Tm (*) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 508.49 Tm (Stop 1 -- Here With Me \(AI Studio\): We wrote the screens customers see \(HTML, CSS, React\) and) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 494.29 Tm (the behind-the-scenes server rules \(Node.js / Express\) that check passwords, format phone) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 480.09 Tm (numbers, and protect accounts.) Tj ET
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 57.00 462.89 Tm (*) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 462.89 Tm (Stop 2 -- GitHub \(The Safe Filing Cabinet\): You saved all our code files into a GitHub) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 448.69 Tm (repository. GitHub keeps version history safe in the cloud so you never lose your work and can) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 434.49 Tm (share it with hosting platforms.) Tj ET
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 57.00 417.29 Tm (*) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 417.29 Tm (Stop 3 -- Neon PostgreSQL \(The Workshop Memory\): You created a real cloud database on Neon. It) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 403.09 Tm (holds permanent records--customers, vehicles, service requests, bookings, repair job cards,) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 388.89 Tm (and workshop staff.) Tj ET
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 57.00 371.69 Tm (*) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 371.69 Tm (Stop 4 -- Vercel \(The Live Showroom\): Because Netlify free credits ran out, we moved to) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 357.49 Tm (Vercel. Vercel reads your code from GitHub, connects it to Neon using a secret link, and puts) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 343.29 Tm (your app live on the internet.) Tj ET
+0.90 w 0.950 0.970 0.990 rg 0.820 0.860 0.910 RG 52.00 261.69 491.28 64.40 re B
+BT /F2 10.5 Tf 0.090 0.140 0.250 rg 1 0 0 1 64.00 308.09 Tm (The Flow in One Line) Tj ET
+BT /F1 9.8 Tf 0.140 0.160 0.200 rg 1 0 0 1 64.00 292.09 Tm (Your Ideas + Code \(AI Studio\) -> Saved Code Backup \(GitHub\) -> Live App Engine \(Vercel\) <-->) Tj ET
+BT /F1 9.8 Tf 0.140 0.160 0.200 rg 1 0 0 1 64.00 277.89 Tm (Permanent Data Memory \(Neon PostgreSQL\)) Tj ET
+0.140 0.390 0.720 rg 52.00 238.69 4.00 18.00 re f
+BT /F2 13.5 Tf 0.090 0.140 0.250 rg 1 0 0 1 64.00 242.69 Tm (2.  Step-by-Step: How Each Piece Connected) Tj ET
+0.60 w 0.820 0.860 0.910 RG 52.00 223.69 m 543.28 223.69 l S
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 52.00 205.69 Tm (Step A: From Building Here to Saving on GitHub) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 190.69 Tm (A website has two halves. The Frontend \(React pages like Home, Register, Customer Portal, and) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 175.89 Tm (Workshop Portal\) runs in the customer's browser. The Backend \(our Express API routes under) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 161.09 Tm (/api/*\) acts like the reception desk: it never trusts raw input blindly, hashes passwords into) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 146.29 Tm (unreadable scrambled text, and decides who is allowed to see what.) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 126.49 Tm (When you pushed the project to GitHub, you gave the code a permanent home on the internet. Even) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 111.69 Tm (better, GitHub works like an automatic trigger: whenever you upload an update later, Vercel) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 96.89 Tm (notices right away.) Tj ET
+0.60 w 0.820 0.860 0.910 RG 52.00 42.00 m 543.28 42.00 l S
+BT /F1 8.5 Tf 0.400 0.440 0.500 rg 1 0 0 1 52.00 28.00 Tm (Entebbe Central Garage Management System  --  Offline Study Copy) Tj ET
+BT /F1 8.5 Tf 0.400 0.440 0.500 rg 1 0 0 1 488.28 28.00 Tm (Page 1 of 4) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> >> /Contents 10 0 R >>
+endobj
+10 0 obj
+<< /Length 7288 >>
+stream
+BT /F3 8.5 Tf 0.400 0.440 0.500 rg 1 0 0 1 52.00 807.89 Tm (Entebbe Central Garage  |  Offline Architecture & Database Learning Guide) Tj ET
+0.70 w 0.820 0.860 0.910 RG 52.00 799.89 m 543.28 799.89 l S
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 52.00 769.89 Tm (Step B: Creating Neon & Connecting the Database) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 754.89 Tm (Next, you created a PostgreSQL database on Neon. Neon gave you a special web address called) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 740.09 Tm (DATABASE_URL. Inside that single line of text are four details: the database username, password,) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 725.29 Tm (server location \(eu-west-2\), and the database name \(neondb\), plus SSL encryption so nobody on) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 710.49 Tm (the network can spy on customer records.) Tj ET
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 52.00 686.69 Tm (Step C: Moving to Vercel & Going Live) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 671.69 Tm (Netlify paused because your free monthly credits were used up. So we prepared two clean files) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 656.89 Tm (\(vercel.json and api/index.ts\) that teach Vercel how to run both your React frontend and your) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 642.09 Tm (/api/* backend server together. In Vercel, you imported your GitHub project, pasted DATABASE_URL) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 627.29 Tm (into Environment Variables, and clicked Deploy. From that second onward, any client who fills in) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 612.49 Tm (the registration form sends their details through Vercel straight into Neon!) Tj ET
+0.140 0.390 0.720 rg 52.00 581.69 4.00 18.00 re f
+BT /F2 13.5 Tf 0.090 0.140 0.250 rg 1 0 0 1 64.00 585.69 Tm (3.  Understanding Neon & Your Database \(Why It Matters So Much\)) Tj ET
+0.60 w 0.820 0.860 0.910 RG 52.00 566.69 m 543.28 566.69 l S
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 552.69 Tm (If you turn off a regular computer program without a database, everything in its memory) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 537.89 Tm (vanishes. Even worse, on Vercel your backend code wakes up briefly to answer a single button) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 523.09 Tm (click and then goes back to sleep. It cannot hold customer accounts inside itself!) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 503.29 Tm (Neon solves that completely. Neon is your workshop's permanent steel record cabinet. Every row) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 488.49 Tm (saved inside Neon stays intact whether zero people or one thousand people visit your website) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 473.69 Tm (today.) Tj ET
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 57.00 453.89 Tm (*) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 453.89 Tm (Permanent Customer Memory: When a customer registers, their user account, customer profile,) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 439.69 Tm (and login session are written into Neon tables so they can log back in next week or next year.) Tj ET
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 57.00 422.49 Tm (*) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 422.49 Tm (Strict Data Integrity Rules: Your database does not just dump text in a pile. Our SQL rules in) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 408.29 Tm (database/schema.postgres.sql check that emails and phone numbers are unique, repair jobs point) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 394.09 Tm (to real vehicles, and one customer can never access another customer's car.) Tj ET
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 57.00 376.89 Tm (*) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 376.89 Tm (Automatic Setup on First Visit: You did not even have to type CREATE TABLE commands manually!) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 362.69 Tm (The first time your Vercel server woke up and reached Neon, our migration runner checked) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 348.49 Tm (schema_migrations and automatically built all 16 tables and safety triggers for you.) Tj ET
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 57.00 331.29 Tm (*) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 331.29 Tm (Safe Separation Between Code & Data: Because the code lives in GitHub and the data lives in) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 317.09 Tm (Neon, you can update your website design ten times on Vercel without ever deleting a single) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 302.89 Tm (registered customer.) Tj ET
+0.140 0.390 0.720 rg 52.00 274.69 4.00 18.00 re f
+BT /F2 13.5 Tf 0.090 0.140 0.250 rg 1 0 0 1 64.00 278.69 Tm (4.  Inside Your Entebbe Central Garage Database \(All Tables\)) Tj ET
+0.60 w 0.820 0.860 0.910 RG 52.00 259.69 m 543.28 259.69 l S
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 245.69 Tm (Inside Neon, data is organized like neat Excel spreadsheets called Tables. Each table holds one) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 230.89 Tm (kind of thing, and tables link to each other using ID numbers \(Foreign Keys\). Below are the) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 216.09 Tm (exact tables running your garage right now:) Tj ET
+0.60 w 0.090 0.140 0.250 rg 0.820 0.860 0.910 RG 52.00 170.29 491.28 22.00 re B
+BT /F2 9.2 Tf 1.000 1.000 1.000 rg 1 0 0 1 60.00 178.29 Tm (Table Name) Tj ET
+BT /F2 9.4 Tf 1.000 1.000 1.000 rg 1 0 0 1 217.00 178.29 Tm (Plain-English Job in the Garage) Tj ET
+0.60 w 0.980 0.990 1.000 rg 0.820 0.860 0.910 RG 52.00 135.29 491.28 35.00 re B
+BT /F4 9.2 Tf 0.140 0.390 0.720 rg 1 0 0 1 60.00 156.29 Tm (users) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 156.29 Tm (Master login table \(name, email, phone, scrambled password hash,) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 143.29 Tm (and role: customer, mechanic, manager, or admin\).) Tj ET
+0.60 w 0.980 0.990 1.000 rg 0.820 0.860 0.910 RG 52.00 100.29 491.28 35.00 re B
+BT /F4 9.2 Tf 0.140 0.390 0.720 rg 1 0 0 1 60.00 121.29 Tm (customers) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 121.29 Tm (Customer profile details \(account code like ECG-..., home area\)) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 108.29 Tm (linked to a row in users.) Tj ET
+0.60 w 0.980 0.990 1.000 rg 0.820 0.860 0.910 RG 52.00 65.29 491.28 35.00 re B
+BT /F4 9.2 Tf 0.140 0.390 0.720 rg 1 0 0 1 60.00 86.29 Tm (staff_profiles) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 86.29 Tm (Workshop staff directory \(staff code, job title, mechanic) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 73.29 Tm (specialization\) linked to staff/admin users.) Tj ET
+0.60 w 0.820 0.860 0.910 RG 52.00 42.00 m 543.28 42.00 l S
+BT /F1 8.5 Tf 0.400 0.440 0.500 rg 1 0 0 1 52.00 28.00 Tm (Entebbe Central Garage Management System  --  Offline Study Copy) Tj ET
+BT /F1 8.5 Tf 0.400 0.440 0.500 rg 1 0 0 1 488.28 28.00 Tm (Page 2 of 4) Tj ET
+endstream
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> >> /Contents 12 0 R >>
+endobj
+12 0 obj
+<< /Length 7350 >>
+stream
+BT /F3 8.5 Tf 0.400 0.440 0.500 rg 1 0 0 1 52.00 807.89 Tm (Entebbe Central Garage  |  Offline Architecture & Database Learning Guide) Tj ET
+0.70 w 0.820 0.860 0.910 RG 52.00 799.89 m 543.28 799.89 l S
+0.60 w 0.980 0.990 1.000 rg 0.820 0.860 0.910 RG 52.00 738.89 491.28 35.00 re B
+BT /F4 9.2 Tf 0.140 0.390 0.720 rg 1 0 0 1 60.00 759.89 Tm (vehicles) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 759.89 Tm (Every customer's cars \(number plate, normalized plate check to) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 746.89 Tm (block duplicates, make/model, year\).) Tj ET
+0.60 w 0.980 0.990 1.000 rg 0.820 0.860 0.910 RG 52.00 703.89 491.28 35.00 re B
+BT /F4 9.2 Tf 0.140 0.390 0.720 rg 1 0 0 1 60.00 724.89 Tm (service_requests) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 724.89 Tm (Customer requests for repairs or servicing \(status: Submitted,) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 711.89 Tm (Reviewed, Approved, or Cancelled\).) Tj ET
+0.60 w 0.980 0.990 1.000 rg 0.820 0.860 0.910 RG 52.00 668.89 491.28 35.00 re B
+BT /F4 9.2 Tf 0.140 0.390 0.720 rg 1 0 0 1 60.00 689.89 Tm (appointment_requests) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 689.89 Tm (Booked garage drop-off dates and times \(Pending, Confirmed,) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 676.89 Tm (Rescheduled, Cancelled\).) Tj ET
+0.60 w 0.980 0.990 1.000 rg 0.820 0.860 0.910 RG 52.00 633.89 491.28 35.00 re B
+BT /F4 9.2 Tf 0.140 0.390 0.720 rg 1 0 0 1 60.00 654.89 Tm (repair_jobs) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 654.89 Tm (Official workshop job cards with priority, estimated UGX cost,) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 641.89 Tm (diagnosis notes, and assigned mechanic.) Tj ET
+0.60 w 0.980 0.990 1.000 rg 0.820 0.860 0.910 RG 52.00 598.89 491.28 35.00 re B
+BT /F4 9.2 Tf 0.140 0.390 0.720 rg 1 0 0 1 60.00 619.89 Tm (job_card_updates) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 619.89 Tm (Step-by-step progress timeline showing every mechanic note and) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 606.89 Tm (status change on a repair job.) Tj ET
+0.60 w 0.980 0.990 1.000 rg 0.820 0.860 0.910 RG 52.00 563.89 491.28 35.00 re B
+BT /F4 9.2 Tf 0.140 0.390 0.720 rg 1 0 0 1 60.00 584.89 Tm (service_history) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 584.89 Tm (Completed work archive linked back to each finished repair job so) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 571.89 Tm (car history is never lost.) Tj ET
+0.60 w 0.980 0.990 1.000 rg 0.820 0.860 0.910 RG 52.00 528.89 491.28 35.00 re B
+BT /F4 9.2 Tf 0.140 0.390 0.720 rg 1 0 0 1 60.00 549.89 Tm (contact_inquiries) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 549.89 Tm (Messages sent from your public Contact Us page before someone even) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 536.89 Tm (creates an account.) Tj ET
+0.60 w 0.980 0.990 1.000 rg 0.820 0.860 0.910 RG 52.00 493.89 491.28 35.00 re B
+BT /F4 9.2 Tf 0.140 0.390 0.720 rg 1 0 0 1 60.00 514.89 Tm (sessions) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 514.89 Tm (Active login tickets \(hashed tokens\) that remember who is logged) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 501.89 Tm (in safely.) Tj ET
+0.60 w 0.980 0.990 1.000 rg 0.820 0.860 0.910 RG 52.00 458.89 491.28 35.00 re B
+BT /F4 9.2 Tf 0.140 0.390 0.720 rg 1 0 0 1 60.00 479.89 Tm (email_change_requests) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 479.89 Tm (Temporary verification codes when a customer asks to change their) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 466.89 Tm (email address.) Tj ET
+0.60 w 0.980 0.990 1.000 rg 0.820 0.860 0.910 RG 52.00 436.89 491.28 22.00 re B
+BT /F4 9.2 Tf 0.140 0.390 0.720 rg 1 0 0 1 60.00 444.89 Tm (password_reset_tokens) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 444.89 Tm (One-time expiry tokens for forgotten-password recovery.) Tj ET
+0.60 w 0.980 0.990 1.000 rg 0.820 0.860 0.910 RG 52.00 401.89 491.28 35.00 re B
+BT /F4 9.2 Tf 0.140 0.390 0.720 rg 1 0 0 1 60.00 422.89 Tm (audit_logs) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 422.89 Tm (Security log recording sensitive actions \(who changed a role,) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 409.89 Tm (reset a password, or created a job card\).) Tj ET
+0.60 w 0.980 0.990 1.000 rg 0.820 0.860 0.910 RG 52.00 366.89 491.28 35.00 re B
+BT /F4 9.2 Tf 0.140 0.390 0.720 rg 1 0 0 1 60.00 387.89 Tm (rate_limit_buckets) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 387.89 Tm (Anti-spam protection stopping bots from guessing passwords too) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 374.89 Tm (fast.) Tj ET
+0.60 w 0.980 0.990 1.000 rg 0.820 0.860 0.910 RG 52.00 331.89 491.28 35.00 re B
+BT /F4 9.2 Tf 0.140 0.390 0.720 rg 1 0 0 1 60.00 352.89 Tm (schema_migrations) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 352.89 Tm (Checklist remembering which database setup scripts have already) Tj ET
+BT /F1 9.4 Tf 0.140 0.160 0.200 rg 1 0 0 1 217.00 339.89 Tm (run so setup stays safe.) Tj ET
+0.140 0.390 0.720 rg 52.00 310.89 4.00 18.00 re f
+BT /F2 13.5 Tf 0.090 0.140 0.250 rg 1 0 0 1 64.00 314.89 Tm (5.  How Vercel Talks to Neon \(Without Giving Away Secrets\)) Tj ET
+0.60 w 0.820 0.860 0.910 RG 52.00 295.89 m 543.28 295.89 l S
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 281.89 Tm (Notice we never pasted your Neon password inside your code files on GitHub. Anyone who could) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 267.09 Tm (view a GitHub repository could steal a hardcoded password. Instead, we used an Environment) Tj ET
+BT /F1 10.2 Tf 0.140 0.160 0.200 rg 1 0 0 1 52.00 252.29 Tm (Variable:) Tj ET
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 57.00 232.49 Tm (*) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 232.49 Tm (1. In Code: Our server simply asks: read process.env.DATABASE_URL. By itself, that code holds) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 218.29 Tm (no secret.) Tj ET
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 57.00 201.09 Tm (*) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 201.09 Tm (2. In Vercel Settings: You stored the real DATABASE_URL inside Vercel's private Environment) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 186.89 Tm (Variables vault \(redacted example format:) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 172.69 Tm (postgresql://neondb_owner:<YOUR_PASSWORD>@ep-example.aws.neon.tech/neondb?sslmode=require\).) Tj ET
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 57.00 155.49 Tm (*) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 155.49 Tm (3. At Runtime: Only when a customer clicks Register or Sign In on your live website does) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 141.29 Tm (Vercel quietly hand that secret connection string to our server so it can read and write in) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 127.09 Tm (Neon.) Tj ET
+0.60 w 0.820 0.860 0.910 RG 52.00 42.00 m 543.28 42.00 l S
+BT /F1 8.5 Tf 0.400 0.440 0.500 rg 1 0 0 1 52.00 28.00 Tm (Entebbe Central Garage Management System  --  Offline Study Copy) Tj ET
+BT /F1 8.5 Tf 0.400 0.440 0.500 rg 1 0 0 1 488.28 28.00 Tm (Page 3 of 4) Tj ET
+endstream
+endobj
+13 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> >> /Contents 14 0 R >>
+endobj
+14 0 obj
+<< /Length 4485 >>
+stream
+BT /F3 8.5 Tf 0.400 0.440 0.500 rg 1 0 0 1 52.00 807.89 Tm (Entebbe Central Garage  |  Offline Architecture & Database Learning Guide) Tj ET
+0.70 w 0.820 0.860 0.910 RG 52.00 799.89 m 543.28 799.89 l S
+0.90 w 1.000 0.970 0.900 rg 0.850 0.620 0.180 RG 52.00 666.89 491.28 107.00 re B
+BT /F2 10.5 Tf 0.550 0.340 0.040 rg 1 0 0 1 64.00 755.89 Tm (Important Security Tip for Your Live Database) Tj ET
+BT /F1 9.8 Tf 0.140 0.160 0.200 rg 1 0 0 1 64.00 739.89 Tm (Earlier while troubleshooting, you pasted your Neon connection string in chat. Even though this) Tj ET
+BT /F1 9.8 Tf 0.140 0.160 0.200 rg 1 0 0 1 64.00 725.69 Tm (guide never stores your real password, it is great practice for every junior developer to) Tj ET
+BT /F1 9.8 Tf 0.140 0.160 0.200 rg 1 0 0 1 64.00 711.49 Tm (rotate \(reset\) a database password once it has ever been pasted outside your private vaults.) Tj ET
+BT /F1 9.8 Tf 0.140 0.160 0.200 rg 1 0 0 1 64.00 697.29 Tm (How to do it safely later: In Neon Console -> Roles / Password, generate a new password, paste) Tj ET
+BT /F1 9.8 Tf 0.140 0.160 0.200 rg 1 0 0 1 64.00 683.09 Tm (the updated DATABASE_URL into Vercel -> Settings -> Environment Variables, and click Redeploy.) Tj ET
+0.140 0.390 0.720 rg 52.00 643.89 4.00 18.00 re f
+BT /F2 13.5 Tf 0.090 0.140 0.250 rg 1 0 0 1 64.00 647.89 Tm (6.  Everyday Ways to Practice & Grow From Here) Tj ET
+0.60 w 0.820 0.860 0.910 RG 52.00 628.89 m 543.28 628.89 l S
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 57.00 614.89 Tm (*) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 614.89 Tm (Inspect Your Live Data in Neon: Open Neon Console -> Tables -> select 'users' or 'customers'.) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 600.69 Tm (Register a test client on your Vercel site and hit Refresh in Neon to watch the new row appear) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 586.49 Tm (in real time.) Tj ET
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 57.00 569.29 Tm (*) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 569.29 Tm (Test Admin & Workshop Roles: Use the Admin Portal setup or Staff management screen at) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 555.09 Tm (/workshop to add a Mechanic or Manager and see how different roles only see the tools meant) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 540.89 Tm (for them.) Tj ET
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 57.00 523.69 Tm (*) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 523.69 Tm (Read Before Editing: Look through database/schema.postgres.sql in your workspace alongside) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 509.49 Tm (this guide. Every table listed in Section 4 is defined right there in clean, readable SQL.) Tj ET
+BT /F2 11.0 Tf 0.140 0.390 0.720 rg 1 0 0 1 57.00 492.29 Tm (*) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 492.29 Tm (Safe Update Workflow: Whenever you improve the app later: Edit code -> Push to GitHub ->) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 478.09 Tm (Vercel automatically builds and publishes the new version while Neon keeps all existing) Tj ET
+BT /F1 10.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 70.00 463.89 Tm (customer data untouched.) Tj ET
+0.90 w 0.950 0.970 0.990 rg 0.820 0.860 0.910 RG 52.00 330.29 491.28 116.40 re B
+BT /F2 10.5 Tf 0.090 0.140 0.250 rg 1 0 0 1 64.00 428.69 Tm (Quick Cheat Sheet \(Keep Offline\)) Tj ET
+BT /F4 9.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 64.00 412.69 Tm (Frontend \(React + Vite\) = What customers see and tap in their browser.) Tj ET
+BT /F4 9.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 64.00 399.29 Tm (Backend \(Express /api/*\) = The security guard and business logic.) Tj ET
+BT /F4 9.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 64.00 385.89 Tm (GitHub = Cloud vault storing your source code history.) Tj ET
+BT /F4 9.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 64.00 372.49 Tm (Neon \(PostgreSQL\) = Permanent database storing tables and rows.) Tj ET
+BT /F4 9.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 64.00 359.09 Tm (Vercel = Host running your frontend + backend online.) Tj ET
+BT /F4 9.0 Tf 0.140 0.160 0.200 rg 1 0 0 1 64.00 345.69 Tm (Environment Variable = Secret settings \(like DATABASE_URL\) kept outside GitHub.) Tj ET
+0.60 w 0.820 0.860 0.910 RG 52.00 42.00 m 543.28 42.00 l S
+BT /F1 8.5 Tf 0.400 0.440 0.500 rg 1 0 0 1 52.00 28.00 Tm (Entebbe Central Garage Management System  --  Offline Study Copy) Tj ET
+BT /F1 8.5 Tf 0.400 0.440 0.500 rg 1 0 0 1 488.28 28.00 Tm (Page 4 of 4) Tj ET
+endstream
+endobj
+xref
+0 15
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000141 00000 n 
+0000000238 00000 n 
+0000000340 00000 n 
+0000000445 00000 n 
+0000000540 00000 n 
+0000000702 00000 n 
+0000006460 00000 n 
+0000006623 00000 n 
+0000013963 00000 n 
+0000014127 00000 n 
+0000021529 00000 n 
+0000021693 00000 n 
+trailer
+<< /Size 15 /Root 1 0 R >>
+startxref
+26230
+%%EOF

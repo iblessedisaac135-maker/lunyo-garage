@@ -122,8 +122,11 @@ export async function registerCustomer(
           created_at_eat_iso,
           created_at_eat_display,
           updated_at_eat_iso,
-          updated_at_eat_display
-        ) VALUES ($1, $2, $3, $4, 'customer', 'active', $5, $6, $7, $8)
+          updated_at_eat_display,
+          last_login_at_eat_iso,
+          last_login_at_eat_display,
+          last_login_ip
+        ) VALUES ($1, $2, $3, $4, 'customer', 'active', $5, $6, $7, $8, $9, $10, $11)
         RETURNING id`,
         [
           fullName,
@@ -134,6 +137,9 @@ export async function registerCustomer(
           nowEat.display,
           nowEat.iso,
           nowEat.display,
+          nowEat.iso,
+          nowEat.display,
+          clientIp || null,
         ],
       );
 
@@ -403,6 +409,26 @@ export async function loginCustomer(
 
     await runInTransaction(async (client) => {
       await client.query(
+        `UPDATE users
+         SET last_login_at_eat_iso = $1,
+             last_login_at_eat_display = $2,
+             last_login_ip = $3
+         WHERE id = $4`,
+        [nowEat.iso, nowEat.display, clientIp || null, userId],
+      );
+
+      if (row.role === 'admin' || row.role === 'super_admin') {
+        await client.query(
+          `UPDATE administrators
+           SET last_login_at_eat_iso = $1,
+               last_login_at_eat_display = $2,
+               last_login_ip = $3
+           WHERE user_id = $4`,
+          [nowEat.iso, nowEat.display, clientIp || null, userId],
+        );
+      }
+
+      await client.query(
         `INSERT INTO sessions (
           user_id,
           customer_id,
@@ -440,14 +466,24 @@ export async function loginCustomer(
     setSessionCookie(req, res, rawToken, SESSION_TTL_MS);
 
     if (row.role !== 'customer') {
-      const staffProfile = await queryOne<{
-        staff_code: string;
-        job_title: string;
-        specialization: string | null;
-      }>(
-        'SELECT staff_code, job_title, specialization FROM staff_profiles WHERE user_id = $1 LIMIT 1',
-        [userId],
-      );
+      const [staffProfile, adminProfile] = await Promise.all([
+        queryOne<{
+          staff_code: string;
+          job_title: string;
+          specialization: string | null;
+        }>(
+          'SELECT staff_code, job_title, specialization FROM staff_profiles WHERE user_id = $1 LIMIT 1',
+          [userId],
+        ),
+        row.role === 'admin' || row.role === 'super_admin'
+          ? queryOne<{
+              admin_code: string;
+              department: string;
+            }>('SELECT admin_code, department FROM administrators WHERE user_id = $1 LIMIT 1', [
+              userId,
+            ])
+          : Promise.resolve(null),
+      ]);
 
       res.status(200).json({
         message: 'Signed in.',
@@ -460,9 +496,12 @@ export async function loginCustomer(
           phoneE164: row.phone_e164,
           role: row.role,
           status: row.status,
-          staffCode: staffProfile?.staff_code ?? null,
+          adminCode: adminProfile?.admin_code ?? null,
+          department: adminProfile?.department ?? null,
+          staffCode: staffProfile?.staff_code ?? adminProfile?.admin_code ?? null,
           jobTitle: staffProfile?.job_title ?? null,
           specialization: staffProfile?.specialization ?? null,
+          lastLoginAtEatDisplay: nowEat.display,
         },
         customer: null,
       });
@@ -569,23 +608,44 @@ export async function getCurrentSession(
       staffCode: string;
       jobTitle: string;
       specialization: string | null;
+      adminCode: string | null;
+      department: string | null;
+      lastLoginAtEatDisplay: string | null;
     } | null = null;
     if (authUser.role !== 'customer') {
-      const sp = await queryOne<{
-        staff_code: string;
-        job_title: string;
-        specialization: string | null;
-      }>(
-        'SELECT staff_code, job_title, specialization FROM staff_profiles WHERE user_id = $1 LIMIT 1',
-        [authUser.userId],
-      );
-      if (sp) {
-        staffProfilePayload = {
-          staffCode: sp.staff_code,
-          jobTitle: sp.job_title,
-          specialization: sp.specialization,
-        };
-      }
+      const [sp, ap, userTiming] = await Promise.all([
+        queryOne<{
+          staff_code: string;
+          job_title: string;
+          specialization: string | null;
+        }>(
+          'SELECT staff_code, job_title, specialization FROM staff_profiles WHERE user_id = $1 LIMIT 1',
+          [authUser.userId],
+        ),
+        authUser.role === 'admin' || authUser.role === 'super_admin'
+          ? queryOne<{
+              admin_code: string;
+              department: string;
+              job_title: string;
+              last_login_at_eat_display: string | null;
+            }>(
+              'SELECT admin_code, department, job_title, last_login_at_eat_display FROM administrators WHERE user_id = $1 LIMIT 1',
+              [authUser.userId],
+            )
+          : Promise.resolve(null),
+        queryOne<{ last_login_at_eat_display: string | null }>(
+          'SELECT last_login_at_eat_display FROM users WHERE id = $1 LIMIT 1',
+          [authUser.userId],
+        ),
+      ]);
+      staffProfilePayload = {
+        staffCode: sp?.staff_code ?? ap?.admin_code ?? '',
+        jobTitle: sp?.job_title ?? ap?.job_title ?? authUser.role,
+        specialization: sp?.specialization ?? null,
+        adminCode: ap?.admin_code ?? null,
+        department: ap?.department ?? null,
+        lastLoginAtEatDisplay: ap?.last_login_at_eat_display ?? userTiming?.last_login_at_eat_display ?? null,
+      };
     }
 
     res.status(200).json({
@@ -600,9 +660,12 @@ export async function getCurrentSession(
         status: authUser.status,
         email: authUser.email,
         phoneE164: authUser.phoneE164,
-        staffCode: staffProfilePayload?.staffCode ?? null,
+        adminCode: staffProfilePayload?.adminCode ?? null,
+        department: staffProfilePayload?.department ?? null,
+        staffCode: staffProfilePayload?.staffCode || null,
         jobTitle: staffProfilePayload?.jobTitle ?? null,
         specialization: staffProfilePayload?.specialization ?? null,
+        lastLoginAtEatDisplay: staffProfilePayload?.lastLoginAtEatDisplay ?? null,
       },
       customer: customerPayload,
     });
@@ -1101,7 +1164,7 @@ export async function getAdminBootstrapStatus(
 ): Promise<void> {
   try {
     const existingAdmin = await queryOne<{ id: string | number }>(
-      "SELECT id FROM users WHERE role = 'admin' LIMIT 1",
+      "SELECT id FROM users WHERE role IN ('admin', 'super_admin') LIMIT 1",
     );
     const configuredSecret = process.env.ADMIN_SETUP_SECRET?.trim() || '';
     res.status(200).json({
@@ -1155,7 +1218,7 @@ export async function bootstrapFirstAdmin(
       await client.query('SELECT pg_advisory_xact_lock(74829104)');
 
       const existingAdmin = await client.query<{ id: string | number }>(
-        "SELECT id FROM users WHERE role = 'admin' LIMIT 1",
+        "SELECT id FROM users WHERE role IN ('admin', 'super_admin') LIMIT 1",
       );
       if (existingAdmin.rows.length > 0) {
         throw new Error('ADMIN_ALREADY_CLAIMED');
@@ -1180,8 +1243,11 @@ export async function bootstrapFirstAdmin(
           created_at_eat_iso,
           created_at_eat_display,
           updated_at_eat_iso,
-          updated_at_eat_display
-        ) VALUES ($1, $2, $3, $4, 'admin', 'active', $5, $6, $7, $8)
+          updated_at_eat_display,
+          last_login_at_eat_iso,
+          last_login_at_eat_display,
+          last_login_ip
+        ) VALUES ($1, $2, $3, $4, 'super_admin', 'active', $5, $6, $7, $8, $9, $10, $11)
         RETURNING id`,
         [
           fullName,
@@ -1192,11 +1258,14 @@ export async function bootstrapFirstAdmin(
           nowEat.display,
           nowEat.iso,
           nowEat.display,
+          nowEat.iso,
+          nowEat.display,
+          clientIp || null,
         ],
       );
 
       const userId = Number(userRes.rows[0].id);
-      const staffCode = `ECG-ADM-${String(userId).padStart(4, '0')}`;
+      const staffCode = `ECG-SUP-${String(userId).padStart(4, '0')}`;
 
       await client.query(
         `INSERT INTO staff_profiles (
@@ -1226,6 +1295,51 @@ export async function bootstrapFirstAdmin(
         ],
       );
 
+      const adminInsert = await client.query<{ id: string | number }>(
+        `INSERT INTO administrators (
+          admin_code,
+          user_id,
+          full_name,
+          email,
+          phone_e164,
+          role_key,
+          job_title,
+          department,
+          status,
+          created_by_user_id,
+          created_at_eat_iso,
+          created_at_eat_display,
+          updated_at_eat_iso,
+          updated_at_eat_display,
+          last_login_at_eat_iso,
+          last_login_at_eat_display,
+          last_login_ip
+        ) VALUES ($1, $2, $3, $4, $5, 'super_admin', $6, 'Executive & Workshop Governance', 'active', $7, $8, $9, $10, $11, $12, $13, $14)
+        RETURNING id`,
+        [
+          staffCode,
+          userId,
+          fullName,
+          email,
+          phoneE164,
+          jobTitle,
+          userId,
+          nowEat.iso,
+          nowEat.display,
+          nowEat.iso,
+          nowEat.display,
+          nowEat.iso,
+          nowEat.display,
+          clientIp || null,
+        ],
+      );
+
+      const adminId = Number(adminInsert.rows[0].id);
+      await client.query(
+        'UPDATE staff_profiles SET managed_by_admin_id = $1 WHERE user_id = $2',
+        [adminId, userId],
+      );
+
       await client.query(
         `INSERT INTO sessions (
           user_id,
@@ -1249,7 +1363,7 @@ export async function bootstrapFirstAdmin(
         ) VALUES ($1, NULL, 'ADMIN_BOOTSTRAP_CLAIMED', $2, $3, $4, $5)`,
         [
           userId,
-          `Initial Administrator account ${staffCode} (${email}) initialized.`,
+          `Primary Super Administrator account ${staffCode} (${email}) initialized.`,
           clientIp,
           nowEat.iso,
           nowEat.display,
@@ -1262,7 +1376,7 @@ export async function bootstrapFirstAdmin(
     setSessionCookie(req, res, rawToken, SESSION_TTL_MS);
 
     res.status(201).json({
-      message: 'Administrator account initialized successfully.',
+      message: 'Primary Super Administrator account initialized successfully.',
       token: rawToken,
       user: {
         id: created.userId,
@@ -1270,11 +1384,14 @@ export async function bootstrapFirstAdmin(
         fullName,
         email,
         phoneE164,
-        role: 'admin',
+        role: 'super_admin',
         status: 'active',
+        adminCode: created.staffCode,
+        department: 'Executive & Workshop Governance',
         staffCode: created.staffCode,
         jobTitle,
         specialization: null,
+        lastLoginAtEatDisplay: nowEat.display,
       },
       customer: null,
     });

@@ -43,6 +43,8 @@ import {
   createStaffAccount,
   getJobCardUpdates,
   getWorkshopOverview,
+  listAdministratorsForAdmin,
+  listSystemRolesAndPermissions,
   listWorkshopStaff,
   updateAppointmentStatus,
   updateInquiryStatus,
@@ -299,25 +301,25 @@ export function createApiRouter() {
   router.get(
     '/workshop/overview',
     asyncHandler(requireAuth),
-    asyncHandler(requireRole('mechanic', 'manager', 'admin', 'staff')),
+    asyncHandler(requireRole('mechanic', 'manager', 'admin', 'super_admin', 'staff')),
     asyncHandler(getWorkshopOverview),
   );
   router.get(
     '/workshop/staff',
     asyncHandler(requireAuth),
-    asyncHandler(requireRole('manager', 'admin', 'staff')),
+    asyncHandler(requireRole('manager', 'admin', 'super_admin', 'staff')),
     asyncHandler(listWorkshopStaff),
   );
   router.post(
     '/workshop/jobs',
     asyncHandler(requireAuth),
-    asyncHandler(requireRole('manager', 'admin', 'staff')),
+    asyncHandler(requireRole('manager', 'admin', 'super_admin', 'staff')),
     asyncHandler(createJobCard),
   );
   router.patch(
     '/workshop/jobs/:jobId/assign',
     asyncHandler(requireAuth),
-    asyncHandler(requireRole('manager', 'admin', 'staff')),
+    asyncHandler(requireRole('manager', 'admin', 'super_admin', 'staff')),
     asyncHandler(assignJobMechanic),
   );
   router.patch(
@@ -335,46 +337,58 @@ export function createApiRouter() {
   router.patch(
     '/workshop/service-requests/:requestId/status',
     asyncHandler(requireAuth),
-    asyncHandler(requireRole('manager', 'admin', 'staff')),
+    asyncHandler(requireRole('manager', 'admin', 'super_admin', 'staff')),
     asyncHandler(updateServiceRequestStatus),
   );
   router.patch(
     '/workshop/appointments/:appointmentId/status',
     asyncHandler(requireAuth),
-    asyncHandler(requireRole('manager', 'admin', 'staff')),
+    asyncHandler(requireRole('manager', 'admin', 'super_admin', 'staff')),
     asyncHandler(updateAppointmentStatus),
   );
   router.patch(
     '/workshop/inquiries/:inquiryId/status',
     asyncHandler(requireAuth),
-    asyncHandler(requireRole('manager', 'admin', 'staff')),
+    asyncHandler(requireRole('manager', 'admin', 'super_admin', 'staff')),
     asyncHandler(updateInquiryStatus),
   );
 
   router.get(
     '/staff/customers',
     asyncHandler(requireAuth),
-    asyncHandler(requireRole('manager', 'staff', 'admin')),
+    asyncHandler(requireRole('manager', 'staff', 'admin', 'super_admin')),
     asyncHandler(listCustomersForStaff),
   );
 
-  // Administrator-Only Account Provisioning & Security Audit Routes
+  // Administrator-Only Account Provisioning, Role Matrix & Security Audit Routes
+  router.get(
+    '/admin/administrators',
+    asyncHandler(requireAuth),
+    asyncHandler(requireRole('admin', 'super_admin')),
+    asyncHandler(listAdministratorsForAdmin),
+  );
+  router.get(
+    '/admin/roles',
+    asyncHandler(requireAuth),
+    asyncHandler(requireRole('admin', 'super_admin')),
+    asyncHandler(listSystemRolesAndPermissions),
+  );
   router.post(
     '/admin/staff',
     asyncHandler(requireAuth),
-    asyncHandler(requireRole('admin')),
+    asyncHandler(requireRole('admin', 'super_admin')),
     asyncHandler(createStaffAccount),
   );
   router.patch(
     '/admin/staff/:staffUserId',
     asyncHandler(requireAuth),
-    asyncHandler(requireRole('admin')),
+    asyncHandler(requireRole('admin', 'super_admin')),
     asyncHandler(updateStaffAccount),
   );
   router.get(
     '/admin/audit-logs',
     asyncHandler(requireAuth),
-    asyncHandler(requireRole('admin')),
+    asyncHandler(requireRole('admin', 'super_admin')),
     asyncHandler(listAuditLogsForAdmin),
   );
 

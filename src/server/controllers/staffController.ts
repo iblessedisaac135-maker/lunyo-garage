@@ -32,6 +32,7 @@ function mapStaffRow(row: Record<string, unknown>) {
   return {
     user_id: Number(row.user_id),
     staff_code: String(row.staff_code),
+    admin_code: row.admin_code ? String(row.admin_code) : null,
     full_name: String(row.full_name),
     email: String(row.email),
     phone_e164: String(row.phone_e164),
@@ -39,7 +40,11 @@ function mapStaffRow(row: Record<string, unknown>) {
     status: String(row.status),
     job_title: String(row.job_title),
     specialization: row.specialization ? String(row.specialization) : null,
+    department: row.department ? String(row.department) : null,
     created_at_eat_display: String(row.created_at_eat_display),
+    last_login_at_eat_display: row.last_login_at_eat_display
+      ? String(row.last_login_at_eat_display)
+      : null,
   };
 }
 
@@ -298,18 +303,22 @@ export async function getWorkshopOverview(
         query<Record<string, unknown>>(
           `SELECT
             u.id AS user_id,
-            COALESCE(sp.staff_code, 'ECG-STF-' || lpad(u.id::text, 4, '0')) AS staff_code,
+            COALESCE(sp.staff_code, a.admin_code, 'ECG-STF-' || lpad(u.id::text, 4, '0')) AS staff_code,
+            a.admin_code,
             u.full_name,
             u.email,
             u.phone_e164,
             u.role,
             u.status,
-            COALESCE(sp.job_title, initcap(u.role)) AS job_title,
+            COALESCE(sp.job_title, a.job_title, initcap(replace(u.role, '_', ' '))) AS job_title,
             sp.specialization,
-            u.created_at_eat_display
+            a.department,
+            u.created_at_eat_display,
+            COALESCE(a.last_login_at_eat_display, u.last_login_at_eat_display) AS last_login_at_eat_display
           FROM users u
           LEFT JOIN staff_profiles sp ON sp.user_id = u.id
-          WHERE u.role IN ('mechanic', 'manager', 'admin', 'staff')
+          LEFT JOIN administrators a ON a.user_id = u.id
+          WHERE u.role IN ('mechanic', 'manager', 'admin', 'super_admin', 'staff')
           ORDER BY u.id DESC`,
         ),
         query<Record<string, unknown>>(
@@ -1036,10 +1045,10 @@ export async function updateServiceRequestStatus(
     }
 
     await runInTransaction(async (client) => {
-      await client.query('UPDATE service_requests SET status = $1 WHERE id = $2', [
-        validation.data.status,
-        requestId,
-      ]);
+      await client.query(
+        'UPDATE service_requests SET status = $1, reviewed_by_user_id = $2, reviewed_at_eat_iso = $3 WHERE id = $4',
+        [validation.data.status, actor.userId, nowEat.iso, requestId],
+      );
 
       await client.query(
         `INSERT INTO audit_logs (
@@ -1100,10 +1109,10 @@ export async function updateAppointmentStatus(
     }
 
     await runInTransaction(async (client) => {
-      await client.query('UPDATE appointment_requests SET status = $1 WHERE id = $2', [
-        validation.data.status,
-        appointmentId,
-      ]);
+      await client.query(
+        'UPDATE appointment_requests SET status = $1, reviewed_by_user_id = $2, reviewed_at_eat_iso = $3 WHERE id = $4',
+        [validation.data.status, actor.userId, nowEat.iso, appointmentId],
+      );
 
       await client.query(
         `INSERT INTO audit_logs (
@@ -1188,22 +1197,127 @@ export async function listWorkshopStaff(
     const result = await query<Record<string, unknown>>(
       `SELECT
         u.id AS user_id,
-        COALESCE(sp.staff_code, 'ECG-STF-' || lpad(u.id::text, 4, '0')) AS staff_code,
+        COALESCE(sp.staff_code, a.admin_code, 'ECG-STF-' || lpad(u.id::text, 4, '0')) AS staff_code,
+        a.admin_code,
         u.full_name,
         u.email,
         u.phone_e164,
         u.role,
         u.status,
-        COALESCE(sp.job_title, initcap(u.role)) AS job_title,
+        COALESCE(sp.job_title, a.job_title, initcap(replace(u.role, '_', ' '))) AS job_title,
         sp.specialization,
-        u.created_at_eat_display
+        a.department,
+        u.created_at_eat_display,
+        COALESCE(a.last_login_at_eat_display, u.last_login_at_eat_display) AS last_login_at_eat_display
       FROM users u
       LEFT JOIN staff_profiles sp ON sp.user_id = u.id
-      WHERE u.role IN ('mechanic', 'manager', 'admin', 'staff')
+      LEFT JOIN administrators a ON a.user_id = u.id
+      WHERE u.role IN ('mechanic', 'manager', 'admin', 'super_admin', 'staff')
       ORDER BY u.id DESC`,
     );
 
     res.status(200).json({ staff: result.rows.map(mapStaffRow) });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listAdministratorsForAdmin(
+  _req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const result = await query<Record<string, unknown>>(
+      `SELECT
+        a.id,
+        a.admin_code,
+        a.user_id,
+        a.full_name,
+        a.email,
+        a.phone_e164,
+        a.role_key,
+        sr.display_name AS role_display_name,
+        a.job_title,
+        a.department,
+        a.status,
+        a.created_by_user_id,
+        a.created_at_eat_iso,
+        a.created_at_eat_display,
+        a.last_login_at_eat_iso,
+        a.last_login_at_eat_display,
+        a.last_login_ip
+      FROM administrators a
+      LEFT JOIN system_roles sr ON sr.role_key = a.role_key
+      ORDER BY a.id ASC`,
+    );
+
+    res.status(200).json({
+      administrators: result.rows.map((row) => ({
+        id: Number(row.id),
+        admin_code: String(row.admin_code),
+        user_id: Number(row.user_id),
+        full_name: String(row.full_name),
+        email: String(row.email),
+        phone_e164: String(row.phone_e164),
+        role_key: String(row.role_key),
+        role_display_name: row.role_display_name ? String(row.role_display_name) : String(row.role_key),
+        job_title: String(row.job_title),
+        department: String(row.department),
+        status: String(row.status),
+        created_by_user_id:
+          row.created_by_user_id !== null && row.created_by_user_id !== undefined
+            ? Number(row.created_by_user_id)
+            : null,
+        created_at_eat_iso: String(row.created_at_eat_iso),
+        created_at_eat_display: String(row.created_at_eat_display),
+        last_login_at_eat_iso: row.last_login_at_eat_iso ? String(row.last_login_at_eat_iso) : null,
+        last_login_at_eat_display: row.last_login_at_eat_display
+          ? String(row.last_login_at_eat_display)
+          : null,
+        last_login_ip: row.last_login_ip ? String(row.last_login_ip) : null,
+      })),
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listSystemRolesAndPermissions(
+  _req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const [rolesRes, permsRes] = await Promise.all([
+      query<Record<string, unknown>>(
+        'SELECT role_key, display_name, hierarchy_level, description FROM system_roles ORDER BY hierarchy_level DESC',
+      ),
+      query<Record<string, unknown>>(
+        'SELECT role_key, permission_key, description FROM role_permissions ORDER BY id ASC',
+      ),
+    ]);
+
+    const permsByRole = new Map<string, Array<{ permission_key: string; description: string }>>();
+    for (const p of permsRes.rows) {
+      const key = String(p.role_key);
+      const list = permsByRole.get(key) ?? [];
+      list.push({
+        permission_key: String(p.permission_key),
+        description: String(p.description),
+      });
+      permsByRole.set(key, list);
+    }
+
+    res.status(200).json({
+      roles: rolesRes.rows.map((r) => ({
+        role_key: String(r.role_key),
+        display_name: String(r.display_name),
+        hierarchy_level: Number(r.hierarchy_level),
+        description: String(r.description),
+        permissions: permsByRole.get(String(r.role_key)) ?? [],
+      })),
+    });
   } catch (error) {
     next(error);
   }
@@ -1223,10 +1337,37 @@ export async function createStaffAccount(
     return;
   }
 
-  const { fullName, phoneE164, email, role, jobTitle, specialization, password } =
+  const { fullName, phoneE164, email, role, jobTitle, specialization, department, password } =
     validation.data;
   const actor = req.authUser!;
   const clientIp = extractClientIp(req);
+
+  if ((role === 'admin' || role === 'super_admin') && actor.role !== 'super_admin') {
+    await query(
+      `INSERT INTO audit_logs (
+        actor_user_id,
+        target_customer_id,
+        action,
+        details,
+        ip_address,
+        occurred_at_eat_iso,
+        occurred_at_eat_display
+      ) VALUES ($1, NULL, 'ACCESS_DENIED_ADMIN_PROVISION', $2, $3, $4, $5)`,
+      [
+        actor.userId,
+        `Blocked non-super-admin user #${actor.userId} (${actor.role}) from creating '${role}' account for ${email}.`,
+        clientIp,
+        getNowEat().iso,
+        getNowEat().display,
+      ],
+    ).catch(() => {});
+
+    res.status(403).json({
+      error: 'Only a Super Administrator can provision Administrator or Super Administrator accounts.',
+      fieldErrors: { role: 'Super Administrator role required to create administrator accounts.' },
+    });
+    return;
+  }
 
   try {
     const duplicate = await queryOne<{ id: string | number; email: string; phone_e164: string }>(
@@ -1250,6 +1391,13 @@ export async function createStaffAccount(
     const nowEat = getNowEat();
 
     const created = await runInTransaction(async (client) => {
+      const actorAdminRow = await client.query<{ id: string | number }>(
+        'SELECT id FROM administrators WHERE user_id = $1 LIMIT 1',
+        [actor.userId],
+      );
+      const actorAdminId =
+        actorAdminRow.rows.length > 0 ? Number(actorAdminRow.rows[0].id) : null;
+
       const userRes = await client.query<{ id: string | number }>(
         `INSERT INTO users (
           full_name,
@@ -1258,11 +1406,12 @@ export async function createStaffAccount(
           password_hash,
           role,
           status,
+          created_by_user_id,
           created_at_eat_iso,
           created_at_eat_display,
           updated_at_eat_iso,
           updated_at_eat_display
-        ) VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $8, $9)
+        ) VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $8, $9, $10)
         RETURNING id`,
         [
           fullName,
@@ -1270,6 +1419,7 @@ export async function createStaffAccount(
           phoneE164,
           passwordHash,
           role,
+          actor.userId,
           nowEat.iso,
           nowEat.display,
           nowEat.iso,
@@ -1278,7 +1428,14 @@ export async function createStaffAccount(
       );
 
       const userId = Number(userRes.rows[0].id);
-      const prefix = role === 'mechanic' ? 'ECG-MEC' : role === 'manager' ? 'ECG-MGR' : 'ECG-ADM';
+      const prefix =
+        role === 'mechanic'
+          ? 'ECG-MEC'
+          : role === 'manager'
+            ? 'ECG-MGR'
+            : role === 'super_admin'
+              ? 'ECG-SUP'
+              : 'ECG-ADM';
       const staffCode = `${prefix}-${String(userId).padStart(4, '0')}`;
 
       await client.query(
@@ -1290,11 +1447,12 @@ export async function createStaffAccount(
           email,
           job_title,
           specialization,
+          managed_by_admin_id,
           created_at_eat_iso,
           created_at_eat_display,
           updated_at_eat_iso,
           updated_at_eat_display
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
         [
           userId,
           staffCode,
@@ -1303,12 +1461,57 @@ export async function createStaffAccount(
           email,
           jobTitle,
           specialization,
+          actorAdminId,
           nowEat.iso,
           nowEat.display,
           nowEat.iso,
           nowEat.display,
         ],
       );
+
+      let adminCode: string | null = null;
+      const resolvedDept =
+        department ||
+        (role === 'super_admin'
+          ? 'Executive & Workshop Governance'
+          : 'Workshop Administration');
+
+      if (role === 'admin' || role === 'super_admin') {
+        adminCode = staffCode;
+        await client.query(
+          `INSERT INTO administrators (
+            admin_code,
+            user_id,
+            full_name,
+            email,
+            phone_e164,
+            role_key,
+            job_title,
+            department,
+            status,
+            created_by_user_id,
+            created_at_eat_iso,
+            created_at_eat_display,
+            updated_at_eat_iso,
+            updated_at_eat_display
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active', $9, $10, $11, $12, $13)`,
+          [
+            adminCode,
+            userId,
+            fullName,
+            email,
+            phoneE164,
+            role,
+            jobTitle,
+            resolvedDept,
+            actor.userId,
+            nowEat.iso,
+            nowEat.display,
+            nowEat.iso,
+            nowEat.display,
+          ],
+        );
+      }
 
       await client.query(
         `INSERT INTO audit_logs (
@@ -1319,9 +1522,12 @@ export async function createStaffAccount(
           ip_address,
           occurred_at_eat_iso,
           occurred_at_eat_display
-        ) VALUES ($1, NULL, 'STAFF_ACCOUNT_CREATED', $2, $3, $4, $5)`,
+        ) VALUES ($1, NULL, $2, $3, $4, $5, $6)`,
         [
           actor.userId,
+          role === 'admin' || role === 'super_admin'
+            ? 'ADMIN_ACCOUNT_CREATED'
+            : 'STAFF_ACCOUNT_CREATED',
           `Created ${role} account ${staffCode} for ${fullName} (${email}).`,
           clientIp,
           nowEat.iso,
@@ -1332,6 +1538,7 @@ export async function createStaffAccount(
       return {
         user_id: userId,
         staff_code: staffCode,
+        admin_code: adminCode,
         full_name: fullName,
         email,
         phone_e164: phoneE164,
@@ -1339,12 +1546,14 @@ export async function createStaffAccount(
         status: 'active',
         job_title: jobTitle,
         specialization,
+        department: adminCode ? resolvedDept : null,
         created_at_eat_display: nowEat.display,
+        last_login_at_eat_display: null,
       };
     });
 
     res.status(201).json({
-      message: `${role.charAt(0).toUpperCase() + role.slice(1)} account created.`,
+      message: `${role === 'super_admin' ? 'Super Administrator' : role.charAt(0).toUpperCase() + role.slice(1)} account created.`,
       staffMember: created,
     });
   } catch (error) {
@@ -1387,10 +1596,10 @@ export async function updateStaffAccount(
 
   if (
     staffUserId === actor.userId &&
-    ((updates.status && updates.status !== 'active') || (updates.role && updates.role !== 'admin'))
+    ((updates.status && updates.status !== 'active') || (updates.role && updates.role !== actor.role))
   ) {
     res.status(400).json({
-      error: 'Administrators cannot suspend or demote their own active administrator session.',
+      error: 'Administrators cannot deactivate, suspend, or demote their own active administrator session.',
     });
     return;
   }
@@ -1410,6 +1619,18 @@ export async function updateStaffAccount(
 
     if (!existing) {
       res.status(404).json({ error: 'Staff account not found.' });
+      return;
+    }
+
+    const involvesPrivilegedAdmin =
+      existing.role === 'super_admin' ||
+      existing.role === 'admin' ||
+      updates.role === 'super_admin' ||
+      updates.role === 'admin';
+    if (involvesPrivilegedAdmin && actor.role !== 'super_admin') {
+      res.status(403).json({
+        error: 'Only a Super Administrator can modify Administrator or Super Administrator accounts.',
+      });
       return;
     }
 
@@ -1451,6 +1672,75 @@ export async function updateStaffAccount(
             ],
           );
         }
+      }
+
+      if (nextRole === 'admin' || nextRole === 'super_admin') {
+        const prefix = nextRole === 'super_admin' ? 'ECG-SUP' : 'ECG-ADM';
+        const adminCode = `${prefix}-${String(staffUserId).padStart(4, '0')}`;
+        const existingAdmin = await client.query<{ id: string | number; job_title: string }>(
+          'SELECT id, job_title FROM administrators WHERE user_id = $1 LIMIT 1',
+          [staffUserId],
+        );
+
+        if (existingAdmin.rows.length > 0) {
+          await client.query(
+            `UPDATE administrators
+             SET role_key = $1,
+                 status = $2,
+                 job_title = COALESCE($3, job_title),
+                 updated_at_eat_iso = $4,
+                 updated_at_eat_display = $5
+             WHERE user_id = $6`,
+            [nextRole, nextStatus, updates.jobTitle ?? null, nowEat.iso, nowEat.display, staffUserId],
+          );
+        } else {
+          const spInfo = await client.query<{ job_title: string }>(
+            'SELECT job_title FROM staff_profiles WHERE user_id = $1 LIMIT 1',
+            [staffUserId],
+          );
+          const resolvedJobTitle =
+            updates.jobTitle ||
+            spInfo.rows[0]?.job_title ||
+            (nextRole === 'super_admin' ? 'Super Administrator' : 'Workshop Administrator');
+          await client.query(
+            `INSERT INTO administrators (
+              admin_code,
+              user_id,
+              full_name,
+              email,
+              phone_e164,
+              role_key,
+              job_title,
+              department,
+              status,
+              created_by_user_id,
+              created_at_eat_iso,
+              created_at_eat_display,
+              updated_at_eat_iso,
+              updated_at_eat_display
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+            [
+              adminCode,
+              staffUserId,
+              existing.full_name,
+              existing.email,
+              existing.phone_e164,
+              nextRole,
+              resolvedJobTitle,
+              nextRole === 'super_admin'
+                ? 'Executive & Workshop Governance'
+                : 'Workshop Administration',
+              nextStatus,
+              actor.userId,
+              nowEat.iso,
+              nowEat.display,
+              nowEat.iso,
+              nowEat.display,
+            ],
+          );
+        }
+      } else if (existing.role === 'admin' || existing.role === 'super_admin') {
+        await client.query('DELETE FROM administrators WHERE user_id = $1', [staffUserId]);
       }
 
       if (nextStatus !== 'active') {

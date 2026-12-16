@@ -44,14 +44,17 @@ interface WorkshopJobCard {
 interface WorkshopStaffMember {
   user_id: number;
   staff_code: string;
+  admin_code?: string | null;
   full_name: string;
   email: string;
   phone_e164: string;
-  role: 'mechanic' | 'manager' | 'admin' | 'staff';
-  status: 'active' | 'suspended';
+  role: 'mechanic' | 'manager' | 'admin' | 'super_admin' | 'staff';
+  status: 'active' | 'inactive' | 'suspended';
   job_title: string;
   specialization: string | null;
+  department?: string | null;
   created_at_eat_display: string;
+  last_login_at_eat_display?: string | null;
 }
 
 interface WorkshopServiceRequest {
@@ -149,9 +152,13 @@ export function WorkshopPortal({
   onSessionExpired,
 }: WorkshopPortalProps) {
   const isMechanicOnly = staffUser.role === 'mechanic';
-  const isAdmin = staffUser.role === 'admin';
+  const isSuperAdmin = staffUser.role === 'super_admin';
+  const isAdmin = staffUser.role === 'admin' || staffUser.role === 'super_admin';
   const canManageWorkshop =
-    staffUser.role === 'manager' || staffUser.role === 'admin' || staffUser.role === 'staff';
+    staffUser.role === 'manager' ||
+    staffUser.role === 'admin' ||
+    staffUser.role === 'super_admin' ||
+    staffUser.role === 'staff';
 
   const [activeTab, setActiveTab] = useState<WorkshopTab>('jobs');
   const [loading, setLoading] = useState(true);
@@ -209,7 +216,7 @@ export function WorkshopPortal({
   const [staffFullName, setStaffFullName] = useState('');
   const [staffPhone, setStaffPhone] = useState('');
   const [staffEmail, setStaffEmail] = useState('');
-  const [staffRole, setStaffRole] = useState<'mechanic' | 'manager' | 'admin'>('mechanic');
+  const [staffRole, setStaffRole] = useState<'mechanic' | 'manager' | 'admin' | 'super_admin'>('mechanic');
   const [staffJobTitle, setStaffJobTitle] = useState('');
   const [staffSpecialization, setStaffSpecialization] = useState('');
   const [staffPassword, setStaffPassword] = useState('');
@@ -271,7 +278,7 @@ export function WorkshopPortal({
         return loadedJobs.length > 0 ? loadedJobs[0].id : null;
       });
 
-      if (staffUser.role === 'admin') {
+      if (staffUser.role === 'admin' || staffUser.role === 'super_admin') {
         const auditRes = await fetch('/api/admin/audit-logs', {
           credentials: 'include',
           headers: authHeaders(),
@@ -703,11 +710,13 @@ export function WorkshopPortal({
   const newInquiriesCount = inquiries.filter((i) => i.status === 'New').length;
 
   const roleHeading =
-    staffUser.role === 'admin'
-      ? 'Administrator Control'
-      : staffUser.role === 'manager' || staffUser.role === 'staff'
-        ? 'Workshop Manager'
-        : 'Mechanic Workbench';
+    staffUser.role === 'super_admin'
+      ? 'Super Administrator'
+      : staffUser.role === 'admin'
+        ? 'Administrator Control'
+        : staffUser.role === 'manager' || staffUser.role === 'staff'
+          ? 'Workshop Manager'
+          : 'Mechanic Workbench';
 
   const tabs: Array<{ id: WorkshopTab; label: string }> = [
     { id: 'jobs', label: isMechanicOnly ? 'My Assigned Jobs' : 'Job Cards' },
@@ -1635,13 +1644,16 @@ export function WorkshopPortal({
                   <select
                     value={staffRole}
                     onChange={(e) =>
-                      setStaffRole(e.target.value as 'mechanic' | 'manager' | 'admin')
+                      setStaffRole(
+                        e.target.value as 'mechanic' | 'manager' | 'admin' | 'super_admin',
+                      )
                     }
                     className="min-h-[42px] w-full rounded-md border border-white/15 bg-[#09090B] px-3 py-2 text-sm text-[#F5F3EE] focus:border-[#D4AF37] focus:outline-none"
                   >
                     <option value="mechanic">Mechanic</option>
                     <option value="manager">Manager</option>
-                    <option value="admin">Administrator</option>
+                    {isSuperAdmin && <option value="admin">Administrator</option>}
+                    {isSuperAdmin && <option value="super_admin">Super Administrator</option>}
                   </select>
                 </div>
 
@@ -1726,10 +1738,13 @@ export function WorkshopPortal({
                         <p className="mt-0.5 font-mono text-xs text-[#A8A29E]">
                           {member.role} · {member.status} · {member.email} · {member.phone_e164}
                           {member.specialization ? ` · ${member.specialization}` : ''}
+                          {member.last_login_at_eat_display
+                            ? ` · Last login: ${member.last_login_at_eat_display}`
+                            : ''}
                         </p>
                       </div>
 
-                      {isAdmin && (
+                      {isAdmin && (isSuperAdmin || (member.role !== 'admin' && member.role !== 'super_admin')) && (
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
                           <select
                             aria-label={`Role for ${member.full_name}`}
@@ -1745,7 +1760,8 @@ export function WorkshopPortal({
                           >
                             <option value="mechanic">mechanic</option>
                             <option value="manager">manager</option>
-                            <option value="admin">admin</option>
+                            {isSuperAdmin && <option value="admin">admin</option>}
+                            {isSuperAdmin && <option value="super_admin">super_admin</option>}
                           </select>
 
                           <select
@@ -1761,6 +1777,7 @@ export function WorkshopPortal({
                             className="rounded border border-white/15 bg-[#09090B] px-2.5 py-1.5 text-xs text-[#F5F3EE] disabled:opacity-50"
                           >
                             <option value="active">active</option>
+                            <option value="inactive">inactive</option>
                             <option value="suspended">suspended</option>
                           </select>
 

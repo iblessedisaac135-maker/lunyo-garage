@@ -8,9 +8,20 @@ import {
   extractSessionToken,
 } from '../utils/sessionCookie.ts';
 
-export type UserRole = 'customer' | 'mechanic' | 'manager' | 'admin' | 'staff';
+export type UserRole = 'customer' | 'mechanic' | 'manager' | 'admin' | 'super_admin' | 'staff';
 
-const VALID_ROLES = new Set<UserRole>(['customer', 'mechanic', 'manager', 'admin', 'staff']);
+const VALID_ROLES = new Set<UserRole>([
+  'customer',
+  'mechanic',
+  'manager',
+  'admin',
+  'super_admin',
+  'staff',
+]);
+
+export function isAdminRole(role: string | undefined | null): boolean {
+  return role === 'admin' || role === 'super_admin';
+}
 
 export interface AuthenticatedUser {
   userId: number;
@@ -409,6 +420,7 @@ export function enforceMechanicJobAccess(paramName: string = 'jobId') {
       }
 
       if (
+        authUser.role === 'super_admin' ||
         authUser.role === 'admin' ||
         authUser.role === 'manager' ||
         authUser.role === 'staff'

@@ -10,7 +10,7 @@ import {
 import type { CustomerAccount } from '../components/CustomerSignUpForm';
 import { PageRoute, useNavigation } from './NavigationContext';
 
-export type WorkshopRole = 'mechanic' | 'manager' | 'admin' | 'staff';
+export type WorkshopRole = 'mechanic' | 'manager' | 'admin' | 'super_admin' | 'staff';
 
 export interface StaffAccount {
   id: number;
@@ -19,10 +19,13 @@ export interface StaffAccount {
   email: string;
   phoneE164: string;
   role: WorkshopRole;
-  status: 'active' | 'suspended';
+  status: 'active' | 'inactive' | 'suspended';
+  adminCode?: string | null;
+  department?: string | null;
   staffCode: string | null;
   jobTitle: string | null;
   specialization: string | null;
+  lastLoginAtEatDisplay?: string | null;
 }
 
 export interface AuthSession {
@@ -57,7 +60,13 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function isWorkshopUserRole(role: unknown): role is WorkshopRole {
-  return role === 'mechanic' || role === 'manager' || role === 'admin' || role === 'staff';
+  return (
+    role === 'mechanic' ||
+    role === 'manager' ||
+    role === 'admin' ||
+    role === 'super_admin' ||
+    role === 'staff'
+  );
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

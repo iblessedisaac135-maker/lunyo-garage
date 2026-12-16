@@ -1,4 +1,4 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   UserPlus,
 } from 'lucide-react';
+import { apiFetchJson, warmApiDatabase } from '../shared/apiFetch';
 import {
   evaluatePasswordStrength,
   normalizePhone,
@@ -72,6 +73,10 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
     token: string;
     customer: CustomerAccount;
   } | null>(null);
+
+  useEffect(() => {
+    warmApiDatabase();
+  }, []);
 
   const phonePreview = useMemo(() => normalizePhone(fields.phone), [fields.phone]);
   const passwordStrength = useMemo(
@@ -149,9 +154,15 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
 
     setSubmitting(true);
     try {
-      const response = await fetch('/api/auth/register', {
+      const result = await apiFetchJson<{
+        token?: string;
+        customer?: CustomerAccount;
+        fieldErrors?: Record<string, string>;
+        error?: string;
+      }>('/api/auth/register', {
         method: 'POST',
-        credentials: 'include',
+        retryOnDbWakeup: true,
+        timeoutMs: 15_000,
         headers: {
           'Content-Type': 'application/json',
         },
@@ -165,31 +176,25 @@ export function CustomerSignUpForm({ onAuthenticated }: CustomerSignUpFormProps)
         }),
       });
 
-      const data = await response.json().catch(() => ({}));
+      const data = result.data;
 
-      if (!response.ok) {
+      if (!result.ok) {
         if (data?.fieldErrors && typeof data.fieldErrors === 'object') {
           setServerFieldErrors(data.fieldErrors);
         }
         setFormBannerError(
-          typeof data?.error === 'string'
-            ? data.error
-            : 'Unable to complete registration. Please check your details.',
+          result.errorMessage || 'Unable to complete registration. Please check your details.',
         );
         return;
       }
 
       // Only show "Account Created Successfully" AFTER DB confirms HTTP 201 save
-      if (response.status === 201 && data?.token && data?.customer) {
+      if (result.status === 201 && data?.token && data?.customer) {
         setConfirmedRegistration({
           token: data.token,
           customer: data.customer,
         });
       }
-    } catch {
-      setFormBannerError(
-        'Could not reach the Entebbe Central Garage server. Please check your connection and try again.',
-      );
     } finally {
       setSubmitting(false);
     }

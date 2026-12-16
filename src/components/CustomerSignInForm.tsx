@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { type StaffAccount, useAuth } from '../context/AuthContext';
 import { useNavigation } from '../context/NavigationContext';
+import { apiFetchJson, warmApiDatabase } from '../shared/apiFetch';
 import { validateEmailAddress } from '../shared/validation';
 import type { CustomerAccount } from './CustomerSignUpForm';
 
@@ -51,19 +52,18 @@ export function CustomerSignInForm({
   const [adminSubmitting, setAdminSubmitting] = useState(false);
 
   useEffect(() => {
+    warmApiDatabase();
     if (embedded) return;
     let active = true;
-    fetch('/api/auth/admin-bootstrap/status')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (active && data && data.adminExists === false) {
-          setCanClaimAdmin(true);
-          setSetupSecretRequired(Boolean(data.setupSecretRequired));
-        }
-      })
-      .catch(() => {
-        // Ignore if database is not yet connected
-      });
+    apiFetchJson<{ adminExists?: boolean; setupSecretRequired?: boolean }>(
+      '/api/auth/admin-bootstrap/status',
+      { timeoutMs: 10_000, retryOnTransient: true },
+    ).then((result) => {
+      if (active && result.ok && result.data?.adminExists === false) {
+        setCanClaimAdmin(true);
+        setSetupSecretRequired(Boolean(result.data.setupSecretRequired));
+      }
+    });
     return () => {
       active = false;
     };
@@ -98,9 +98,16 @@ export function CustomerSignInForm({
 
     setSubmitting(true);
     try {
-      const response = await fetch('/api/auth/login', {
+      const result = await apiFetchJson<{
+        token?: string;
+        user?: StaffAccount;
+        customer?: CustomerAccount;
+        fieldErrors?: Record<string, string>;
+        error?: string;
+      }>('/api/auth/login', {
         method: 'POST',
-        credentials: 'include',
+        retryOnTransient: true,
+        timeoutMs: 15_000,
         headers: {
           'Content-Type': 'application/json',
         },
@@ -110,9 +117,9 @@ export function CustomerSignInForm({
         }),
       });
 
-      const data = await response.json().catch(() => ({}));
+      const data = result.data;
 
-      if (!response.ok) {
+      if (!result.ok) {
         if (data?.fieldErrors && typeof data.fieldErrors === 'object') {
           setFieldErrors({
             email: typeof data.fieldErrors.email === 'string' ? data.fieldErrors.email : undefined,
@@ -120,11 +127,7 @@ export function CustomerSignInForm({
               typeof data.fieldErrors.password === 'string' ? data.fieldErrors.password : undefined,
           });
         }
-        setBannerError(
-          typeof data?.error === 'string'
-            ? data.error
-            : 'Invalid email or password.',
-        );
+        setBannerError(result.errorMessage || 'Invalid email or password.');
         return;
       }
 
@@ -136,7 +139,7 @@ export function CustomerSignInForm({
           return;
         }
         setPassword('');
-        establishStaffSession(data.token, data.user as StaffAccount);
+        establishStaffSession(data.token, data.user);
         return;
       }
 
@@ -148,10 +151,6 @@ export function CustomerSignInForm({
           establishSession(data.token, data.customer);
         }
       }
-    } catch {
-      setBannerError(
-        'Unable to reach the Entebbe Central Garage server. Please check your connection and try again.',
-      );
     } finally {
       setSubmitting(false);
     }
@@ -163,9 +162,15 @@ export function CustomerSignInForm({
     setAdminSubmitting(true);
 
     try {
-      const response = await fetch('/api/auth/admin-bootstrap', {
+      const result = await apiFetchJson<{
+        token?: string;
+        user?: StaffAccount;
+        fieldErrors?: Record<string, string>;
+        error?: string;
+      }>('/api/auth/admin-bootstrap', {
         method: 'POST',
-        credentials: 'include',
+        retryOnDbWakeup: true,
+        timeoutMs: 15_000,
         headers: {
           'Content-Type': 'application/json',
         },
@@ -179,16 +184,16 @@ export function CustomerSignInForm({
           setup_secret: adminSecret,
         }),
       });
-      const data = await response.json().catch(() => ({}));
+      const data = result.data;
 
-      if (!response.ok) {
+      if (!result.ok) {
         const firstFieldErr =
           data?.fieldErrors && typeof data.fieldErrors === 'object'
             ? Object.values(data.fieldErrors).find((v) => typeof v === 'string')
             : null;
         setAdminError(
           (firstFieldErr as string) ||
-            data?.error ||
+            result.errorMessage ||
             'Could not initialize administrator account.',
         );
         return;
@@ -198,10 +203,8 @@ export function CustomerSignInForm({
         setAdminPassword('');
         setAdminConfirmPassword('');
         setAdminSecret('');
-        establishStaffSession(data.token, data.user as StaffAccount);
+        establishStaffSession(data.token, data.user);
       }
-    } catch {
-      setAdminError('Network error while initializing administrator account.');
     } finally {
       setAdminSubmitting(false);
     }

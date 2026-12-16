@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import { isDatabaseConfigured, queryOne } from '../db/database.ts';
+import {
+  DatabaseNotConfiguredError,
+  getDatabasePoolDiagnostics,
+  isDatabaseConfigured,
+  queryOne,
+} from '../db/database.ts';
 import {
   bootstrapFirstAdmin,
   forgotPassword,
@@ -116,23 +121,39 @@ export function createApiRouter() {
           ok: false,
           service: 'Entebbe Central Garage API',
           database: 'not_configured',
+          pool: getDatabasePoolDiagnostics(),
         });
         return;
       }
 
+      const startedAt = Date.now();
       try {
         await queryOne<{ ok: number }>('SELECT 1 AS ok');
         res.status(200).json({
           ok: true,
           service: 'Entebbe Central Garage API',
           database: 'connected',
+          latencyMs: Date.now() - startedAt,
+          pool: getDatabasePoolDiagnostics(),
         });
       } catch (error) {
+        if (error instanceof DatabaseNotConfiguredError) {
+          res.status(503).json({
+            ok: false,
+            service: 'Entebbe Central Garage API',
+            database: 'not_configured',
+            pool: getDatabasePoolDiagnostics(),
+          });
+          return;
+        }
         console.error('Database health check failed:', error);
+        res.setHeader('Retry-After', '3');
         res.status(503).json({
           ok: false,
           service: 'Entebbe Central Garage API',
           database: 'unreachable',
+          latencyMs: Date.now() - startedAt,
+          pool: getDatabasePoolDiagnostics(),
         });
       }
     }),

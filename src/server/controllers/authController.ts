@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import {
   DatabaseNotConfiguredError,
+  DatabaseTemporarilyUnavailableError,
   isUniqueViolation,
   query,
   queryOne,
@@ -242,7 +243,10 @@ export async function registerCustomer(
       },
     });
   } catch (error: unknown) {
-    if (error instanceof DatabaseNotConfiguredError) {
+    if (
+      error instanceof DatabaseNotConfiguredError ||
+      error instanceof DatabaseTemporarilyUnavailableError
+    ) {
       next(error);
       return;
     }
@@ -330,26 +334,30 @@ export async function loginCustomer(
       await recordFailedLoginAttempt(req, identifierValue);
 
       const nowEat = getNowEat();
-      await query(
-        `INSERT INTO audit_logs (
-          actor_user_id,
-          target_customer_id,
-          action,
-          details,
-          ip_address,
-          occurred_at_eat_iso,
-          occurred_at_eat_display
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [
-          null,
-          null,
-          'LOGIN_FAILED',
-          `Failed sign-in attempt for unrecognized identifier '${identifierValue}'.`,
-          clientIp,
-          nowEat.iso,
-          nowEat.display,
-        ],
-      );
+      try {
+        await query(
+          `INSERT INTO audit_logs (
+            actor_user_id,
+            target_customer_id,
+            action,
+            details,
+            ip_address,
+            occurred_at_eat_iso,
+            occurred_at_eat_display
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            null,
+            null,
+            'LOGIN_FAILED',
+            `Failed sign-in attempt for unrecognized identifier '${identifierValue}'.`,
+            clientIp,
+            nowEat.iso,
+            nowEat.display,
+          ],
+        );
+      } catch {
+        // Non-blocking audit log write
+      }
 
       res.status(401).json({
         error: 'Invalid email or password.',
@@ -366,26 +374,30 @@ export async function loginCustomer(
       await recordFailedLoginAttempt(req, identifierValue);
 
       const nowEat = getNowEat();
-      await query(
-        `INSERT INTO audit_logs (
-          actor_user_id,
-          target_customer_id,
-          action,
-          details,
-          ip_address,
-          occurred_at_eat_iso,
-          occurred_at_eat_display
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [
-          userId,
-          customerId,
-          'LOGIN_FAILED',
-          `Failed sign-in attempt for user #${userId}.`,
-          clientIp,
-          nowEat.iso,
-          nowEat.display,
-        ],
-      );
+      try {
+        await query(
+          `INSERT INTO audit_logs (
+            actor_user_id,
+            target_customer_id,
+            action,
+            details,
+            ip_address,
+            occurred_at_eat_iso,
+            occurred_at_eat_display
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            userId,
+            customerId,
+            'LOGIN_FAILED',
+            `Failed sign-in attempt for user #${userId}.`,
+            clientIp,
+            nowEat.iso,
+            nowEat.display,
+          ],
+        );
+      } catch {
+        // Non-blocking audit log write
+      }
 
       res.status(401).json({
         error: 'Invalid email or password.',
@@ -527,7 +539,10 @@ export async function loginCustomer(
       },
     });
   } catch (error) {
-    if (error instanceof DatabaseNotConfiguredError) {
+    if (
+      error instanceof DatabaseNotConfiguredError ||
+      error instanceof DatabaseTemporarilyUnavailableError
+    ) {
       next(error);
       return;
     }
@@ -719,7 +734,10 @@ export async function logoutCustomer(
     clearSessionCookie(req, res);
     res.status(200).json({ message: 'You have been signed out securely.' });
   } catch (error) {
-    if (error instanceof DatabaseNotConfiguredError) {
+    if (
+      error instanceof DatabaseNotConfiguredError ||
+      error instanceof DatabaseTemporarilyUnavailableError
+    ) {
       next(error);
       return;
     }
@@ -899,7 +917,10 @@ export async function forgotPassword(
       message: GENERIC_FORGOT_PASSWORD_MESSAGE,
     });
   } catch (error) {
-    if (error instanceof DatabaseNotConfiguredError) {
+    if (
+      error instanceof DatabaseNotConfiguredError ||
+      error instanceof DatabaseTemporarilyUnavailableError
+    ) {
       next(error);
       return;
     }
@@ -1127,7 +1148,10 @@ export async function resetPassword(
       updatedAtEatDisplay: nowEat.display,
     });
   } catch (error) {
-    if (error instanceof DatabaseNotConfiguredError) {
+    if (
+      error instanceof DatabaseNotConfiguredError ||
+      error instanceof DatabaseTemporarilyUnavailableError
+    ) {
       next(error);
       return;
     }
@@ -1396,7 +1420,10 @@ export async function bootstrapFirstAdmin(
       customer: null,
     });
   } catch (error: unknown) {
-    if (error instanceof DatabaseNotConfiguredError) {
+    if (
+      error instanceof DatabaseNotConfiguredError ||
+      error instanceof DatabaseTemporarilyUnavailableError
+    ) {
       next(error);
       return;
     }

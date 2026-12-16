@@ -15,6 +15,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
+import { apiFetchJson } from '../shared/apiFetch';
 import {
   normalizePhone,
   validateEmailAddress,
@@ -190,9 +191,14 @@ export function CustomerProfilePanel({
 
     setSaving(true);
     try {
-      const response = await fetch(`/api/customers/${customer.id}`, {
+      const result = await apiFetchJson<{
+        customer?: CustomerAccount;
+        fieldErrors?: Record<string, string>;
+        error?: string;
+      }>(`/api/customers/${customer.id}`, {
         method: 'PATCH',
-        credentials: 'include',
+        retryOnDbWakeup: true,
+        timeoutMs: 15_000,
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -204,31 +210,26 @@ export function CustomerProfilePanel({
         }),
       });
 
-      const data = await response.json().catch(() => ({}));
+      const data = result.data;
 
-      if (!response.ok) {
+      if (!result.ok) {
         if (data?.fieldErrors && typeof data.fieldErrors === 'object') {
           setServerFieldErrors(data.fieldErrors);
         }
         setBannerError(
-          typeof data?.error === 'string'
-            ? data.error
-            : 'Unable to save profile updates. Your existing details remain unchanged.',
+          result.errorMessage ||
+            'Unable to save profile updates. Your existing details remain unchanged.',
         );
         return;
       }
 
       // Show confirmation ONLY AFTER the server confirms database commit
-      if (response.status === 200 && data?.customer) {
+      if (result.status === 200 && data?.customer) {
         onProfileSaved(data.customer);
         setConfirmedUpdateEat(
           data.customer.updatedAtEatDisplay || customer.createdAtEatDisplay,
         );
       }
-    } catch {
-      setBannerError(
-        'Could not reach the Entebbe Central Garage server. Your saved details were not altered.',
-      );
     } finally {
       setSaving(false);
     }
@@ -271,9 +272,14 @@ export function CustomerProfilePanel({
 
     setEmailSubmitting(true);
     try {
-      const response = await fetch(`/api/customers/${customer.id}/email-change-request`, {
+      const result = await apiFetchJson<{
+        message?: string;
+        fieldErrors?: Record<string, string>;
+        error?: string;
+      }>(`/api/customers/${customer.id}/email-change-request`, {
         method: 'POST',
-        credentials: 'include',
+        retryOnDbWakeup: true,
+        timeoutMs: 15_000,
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -284,17 +290,16 @@ export function CustomerProfilePanel({
         }),
       });
 
-      const data = await response.json().catch(() => ({}));
+      const data = result.data;
       setCurrentPassword('');
 
-      if (!response.ok) {
+      if (!result.ok) {
         if (data?.fieldErrors && typeof data.fieldErrors === 'object') {
           setEmailServerErrors(data.fieldErrors);
         }
         setEmailBannerError(
-          typeof data?.error === 'string'
-            ? data.error
-            : 'Unable to start email verification. Your current sign-in email remains unchanged.',
+          result.errorMessage ||
+            'Unable to start email verification. Your current sign-in email remains unchanged.',
         );
         return;
       }
@@ -307,10 +312,6 @@ export function CustomerProfilePanel({
           : 'Verification email sent. Confirm via your new inbox to complete the change.',
       );
       await onEmailChangeUpdated?.();
-    } catch {
-      setEmailBannerError(
-        'Network error while contacting the server. Your current sign-in email remains unchanged.',
-      );
     } finally {
       setEmailSubmitting(false);
     }
@@ -319,18 +320,22 @@ export function CustomerProfilePanel({
   const handleCancelPendingEmail = async () => {
     setEmailBannerError(null);
     setEmailNotice(null);
-    try {
-      const response = await fetch(`/api/customers/${customer.id}/email-change-request`, {
+    const result = await apiFetchJson<{ error?: string }>(
+      `/api/customers/${customer.id}/email-change-request`,
+      {
         method: 'DELETE',
-        credentials: 'include',
+        retryOnDbWakeup: true,
+        timeoutMs: 12_000,
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
-      if (response.ok) {
-        setEmailNotice('Pending email change request cancelled.');
-        await onEmailChangeUpdated?.();
-      }
-    } catch {
-      setEmailBannerError('Could not cancel pending email request right now.');
+      },
+    );
+    if (result.ok) {
+      setEmailNotice('Pending email change request cancelled.');
+      await onEmailChangeUpdated?.();
+    } else {
+      setEmailBannerError(
+        result.errorMessage || 'Could not cancel pending email request right now.',
+      );
     }
   };
 

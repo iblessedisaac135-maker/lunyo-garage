@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { GARAGE_INFO, SERVICES_LIST, SOCIAL_LINKS, ServiceInquiry } from '../data/garageData';
+import { apiFetchJson, warmApiDatabase } from '../shared/apiFetch';
 
 interface ContactProps {
   preselectedService: string;
@@ -78,6 +79,7 @@ export function Contact({
   }, [preselectedService]);
 
   useEffect(() => {
+    warmApiDatabase();
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -124,8 +126,14 @@ export function Contact({
     let syncedToDatabase = false;
 
     try {
-      const response = await fetch('/api/inquiries', {
+      const result = await apiFetchJson<{
+        inquiry?: ServiceInquiry;
+        fieldErrors?: Record<string, string>;
+        error?: string;
+      }>('/api/inquiries', {
         method: 'POST',
+        retryOnDbWakeup: true,
+        timeoutMs: 14_000,
         headers: {
           'Content-Type': 'application/json',
         },
@@ -141,9 +149,9 @@ export function Contact({
         }),
       });
 
-      const data = await response.json().catch(() => ({}));
+      const data = result.data;
 
-      if (response.status === 400) {
+      if (result.status === 400) {
         if (data?.fieldErrors && typeof data.fieldErrors === 'object') {
           setFieldErrors({
             fullName:
@@ -163,19 +171,16 @@ export function Contact({
           });
         }
         setFormError(
-          typeof data?.error === 'string'
-            ? data.error
-            : 'Please review the highlighted fields before sending your inquiry.',
+          result.errorMessage ||
+            'Please review the highlighted fields before sending your inquiry.',
         );
         return;
       }
 
-      if (response.ok && data?.inquiry) {
-        savedInquiry = data.inquiry as ServiceInquiry;
+      if (result.ok && data?.inquiry) {
+        savedInquiry = data.inquiry;
         syncedToDatabase = true;
       }
-    } catch {
-      // Fall back to local inquiry draft below when server/network is unreachable
     } finally {
       setSubmitting(false);
     }

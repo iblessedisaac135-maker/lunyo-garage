@@ -1,4 +1,4 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -17,6 +17,7 @@ import {
 import { PageHeader } from '../components/PageHeader';
 import { PageLink, useNavigation } from '../context/NavigationContext';
 import { GARAGE_INFO } from '../data/garageData';
+import { apiFetchJson, warmApiDatabase } from '../shared/apiFetch';
 import { normalizePhone, validateEmailAddress } from '../shared/validation';
 
 export function ForgotPasswordPage() {
@@ -28,6 +29,10 @@ export function ForgotPasswordPage() {
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [submittedMessage, setSubmittedMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    warmApiDatabase();
+  }, []);
 
   const trimmedIdentifier = identifier.trim();
   const isEmailInput = trimmedIdentifier.includes('@');
@@ -68,8 +73,14 @@ export function ForgotPasswordPage() {
 
     setSubmitting(true);
     try {
-      const response = await fetch('/api/auth/forgot-password', {
+      const result = await apiFetchJson<{
+        message?: string;
+        fieldErrors?: Record<string, string>;
+        error?: string;
+      }>('/api/auth/forgot-password', {
         method: 'POST',
+        retryOnDbWakeup: true,
+        timeoutMs: 15_000,
         headers: {
           'Content-Type': 'application/json',
         },
@@ -78,16 +89,14 @@ export function ForgotPasswordPage() {
         }),
       });
 
-      const data = await response.json().catch(() => ({}));
+      const data = result.data;
 
-      if (!response.ok) {
+      if (!result.ok) {
         if (typeof data?.fieldErrors?.identifier === 'string') {
           setFieldError(data.fieldErrors.identifier);
         }
         setBannerError(
-          typeof data?.error === 'string'
-            ? data.error
-            : 'Unable to process your password reset request right now.',
+          result.errorMessage || 'Unable to process your password reset request right now.',
         );
         return;
       }
@@ -96,10 +105,6 @@ export function ForgotPasswordPage() {
         typeof data?.message === 'string'
           ? data.message
           : 'If an account matches those details, we have sent password reset instructions.',
-      );
-    } catch {
-      setBannerError(
-        'Could not reach the Entebbe Central Garage server. Please check your connection and try again.',
       );
     } finally {
       setSubmitting(false);

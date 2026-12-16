@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import type { CustomerAccount } from '../components/CustomerSignUpForm';
+import { apiFetchJson } from '../shared/apiFetch';
 import { PageRoute, useNavigation } from './NavigationContext';
 
 export type WorkshopRole = 'mechanic' | 'manager' | 'admin' | 'super_admin' | 'staff';
@@ -87,19 +88,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     async function restoreSession() {
       try {
-        const response = await fetch('/api/auth/session', {
+        const result = await apiFetchJson<{
+          authenticated?: boolean;
+          customer?: CustomerAccount;
+          user?: StaffAccount;
+        }>('/api/auth/session', {
           method: 'GET',
-          credentials: 'include',
+          retryOnTransient: true,
+          timeoutMs: 12_000,
         });
 
         if (!active) return;
 
-        if (response.ok) {
-          const data = await response.json().catch(() => ({}));
+        if (result.ok) {
+          const data = result.data;
           if (data?.authenticated && data?.customer) {
             setSession({ token: '', customer: data.customer, staffUser: null });
           } else if (data?.authenticated && data?.user && isWorkshopUserRole(data.user.role)) {
-            setSession({ token: '', customer: null, staffUser: data.user as StaffAccount });
+            setSession({ token: '', customer: null, staffUser: data.user });
           }
         }
       } catch {
@@ -195,18 +201,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     const activeToken = sessionRef.current?.token;
-    clearLocalCredentials(
-      {
-        type: 'success',
-        message: 'You have been signed out securely.',
-      },
-      '/login',
-    );
 
     try {
-      await fetch('/api/auth/logout', {
+      await apiFetchJson('/api/auth/logout', {
         method: 'POST',
-        credentials: 'include',
+        timeoutMs: 5_000,
+        retryOnTransient: false,
         headers: activeToken
           ? {
               Authorization: `Bearer ${activeToken}`,
@@ -214,7 +214,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           : undefined,
       });
     } catch {
-      // Client credentials are already cleared
+      // Proceed to clear local credentials even if network fails
+    } finally {
+      clearLocalCredentials(
+        {
+          type: 'success',
+          message: 'You have been signed out securely.',
+        },
+        '/login',
+      );
     }
   }, [clearLocalCredentials]);
 

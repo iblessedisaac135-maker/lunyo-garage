@@ -1,6 +1,9 @@
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
-import { DatabaseNotConfiguredError } from './db/database.ts';
+import {
+  DatabaseNotConfiguredError,
+  DatabaseTemporarilyUnavailableError,
+} from './db/database.ts';
 import { createApiRouter } from './routes/api.ts';
 import { enforceSameOriginCookieMutation } from './middleware/originGuard.ts';
 
@@ -32,21 +35,48 @@ export function createApiApp() {
   app.use('/api', apiRouter);
   app.use('/.netlify/functions/api', apiRouter);
 
-  // Global JSON error handler for async routes & missing DB configuration
-  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  // Global JSON error handler for async routes, transient DB recovery, & missing DB configuration
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof DatabaseNotConfiguredError) {
       console.error(
-        'DatabaseNotConfiguredError: No PostgreSQL connection string found (checked @netlify/database NETLIFY_DB_URL, DATABASE_URL, NETLIFY_DATABASE_URL, POSTGRES_URL).',
+        `[${req.method} ${req.originalUrl}] DatabaseNotConfiguredError: No valid PostgreSQL connection string configured.`,
       );
-      res.status(503).json({
-        code: 'DATABASE_NOT_CONFIGURED',
-        error:
-          'Online customer accounts are temporarily unavailable while our database connection is being finalized. Please try again in a few minutes or call Entebbe Central Garage directly.',
-      });
+      if (!res.headersSent) {
+        res.status(503).json({
+          code: 'DATABASE_NOT_CONFIGURED',
+          error:
+            'Online customer accounts are temporarily unavailable while our database connection is being finalized. Please try again in a few minutes or call Entebbe Central Garage directly.',
+        });
+      }
       return;
     }
 
-    console.error('Unhandled API error:', err);
+    if (err instanceof DatabaseTemporarilyUnavailableError) {
+      const causeCode =
+        err.causeError && typeof err.causeError === 'object'
+          ? (err.causeError as { code?: unknown }).code
+          : undefined;
+      console.warn(
+        `[${req.method} ${req.originalUrl}] DatabaseTemporarilyUnavailableError (code=${String(causeCode ?? 'unknown')}): ${err.message}`,
+      );
+      if (!res.headersSent) {
+        res.setHeader('Retry-After', '3');
+        res.status(503).json({
+          code: 'DATABASE_TEMPORARILY_UNAVAILABLE',
+          error:
+            'Our database is waking up or temporarily busy. Please try again in a few seconds.',
+        });
+      }
+      return;
+    }
+
+    const errCode =
+      err && typeof err === 'object' ? (err as { code?: unknown }).code : undefined;
+    console.error(`[${req.method} ${req.originalUrl}] Unhandled API error:`, {
+      name: err instanceof Error ? err.name : typeof err,
+      code: errCode,
+      message: err instanceof Error ? err.message : String(err),
+    });
     if (!res.headersSent) {
       res.status(500).json({
         error: 'An unexpected server error occurred. Please try again shortly.',

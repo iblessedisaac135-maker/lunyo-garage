@@ -15,6 +15,7 @@ import {
 import { PageHeader } from '../components/PageHeader';
 import { useAuth } from '../context/AuthContext';
 import { PageLink, useNavigation } from '../context/NavigationContext';
+import { apiFetchJson, warmApiDatabase } from '../shared/apiFetch';
 import { evaluatePasswordStrength } from '../shared/validation';
 
 function extractInitialToken(): string {
@@ -55,6 +56,7 @@ export function ResetPasswordPage() {
   const [resetCompletedEat, setResetCompletedEat] = useState<string | null>(null);
 
   useEffect(() => {
+    warmApiDatabase();
     let cancelled = false;
     const initialUrlToken = token;
 
@@ -66,28 +68,36 @@ export function ResetPasswordPage() {
     async function verifyLinkToken() {
       setCheckingToken(true);
       try {
-        const res = await fetch('/api/auth/reset-password/validate', {
+        const result = await apiFetchJson<{
+          valid?: boolean;
+          expiresAtEatDisplay?: string | null;
+          error?: string;
+        }>('/api/auth/reset-password/validate', {
           method: 'POST',
+          retryOnTransient: true,
+          timeoutMs: 12_000,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ token: initialUrlToken }),
         });
-        const data = await res.json().catch(() => ({}));
         if (cancelled) return;
 
-        if (!res.ok || !data?.valid) {
+        if (result.networkError) {
+          setBannerError(
+            result.errorMessage || 'Unable to verify your reset link right now. Please try again.',
+          );
+          return;
+        }
+
+        const data = result.data;
+        if (!result.ok || !data?.valid) {
           setTokenRejectedError(
-            typeof data?.error === 'string'
-              ? data.error
-              : 'This password reset link or code has expired or has already been used. Please request a new one.',
+            result.errorMessage ||
+              'This password reset link or code has expired or has already been used. Please request a new one.',
           );
           setTokenExpiresEat(null);
         } else {
           setTokenRejectedError(null);
           setTokenExpiresEat(data.expiresAtEatDisplay || null);
-        }
-      } catch {
-        if (!cancelled) {
-          setBannerError('Unable to verify your reset link right now. Please try again.');
         }
       } finally {
         if (!cancelled) {
@@ -166,8 +176,14 @@ export function ResetPasswordPage() {
 
     setSubmitting(true);
     try {
-      const response = await fetch('/api/auth/reset-password', {
+      const result = await apiFetchJson<{
+        updatedAtEatDisplay?: string;
+        fieldErrors?: Record<string, string>;
+        error?: string;
+      }>('/api/auth/reset-password', {
         method: 'POST',
+        retryOnDbWakeup: true,
+        timeoutMs: 15_000,
         headers: {
           'Content-Type': 'application/json',
         },
@@ -178,16 +194,15 @@ export function ResetPasswordPage() {
         }),
       });
 
-      const data = await response.json().catch(() => ({}));
+      const data = result.data;
 
-      if (!response.ok) {
+      if (!result.ok) {
         if (data?.fieldErrors && typeof data.fieldErrors === 'object') {
           setServerErrors(data.fieldErrors);
         }
         const message =
-          typeof data?.error === 'string'
-            ? data.error
-            : 'Unable to reset your password. Please request a new reset link.';
+          result.errorMessage ||
+          'Unable to reset your password. Please request a new reset link.';
         setBannerError(message);
 
         if (data?.fieldErrors?.token) {
@@ -197,17 +212,13 @@ export function ResetPasswordPage() {
       }
 
       // Show "Password reset successful! Please log in" ONLY AFTER DB commit succeeds
-      if (response.status === 200) {
+      if (result.status === 200) {
         setNewPassword('');
         setConfirmPassword('');
         setToken('');
         clearSessionAfterPasswordReset();
         setResetCompletedEat(data?.updatedAtEatDisplay || 'Recorded in East Africa Time (EAT)');
       }
-    } catch {
-      setBannerError(
-        'Could not reach the Entebbe Central Garage server. Please check your connection and try again.',
-      );
     } finally {
       setSubmitting(false);
     }

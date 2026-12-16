@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import {
   DatabaseNotConfiguredError,
+  DatabaseTemporarilyUnavailableError,
   isUniqueViolation,
   query,
   queryOne,
@@ -232,7 +233,10 @@ export async function createPublicInquiry(
       },
     });
   } catch (error) {
-    if (error instanceof DatabaseNotConfiguredError) {
+    if (
+      error instanceof DatabaseNotConfiguredError ||
+      error instanceof DatabaseTemporarilyUnavailableError
+    ) {
       next(error);
       return;
     }
@@ -1559,7 +1563,10 @@ export async function createStaffAccount(
       staffMember: created,
     });
   } catch (error) {
-    if (error instanceof DatabaseNotConfiguredError) {
+    if (
+      error instanceof DatabaseNotConfiguredError ||
+      error instanceof DatabaseTemporarilyUnavailableError
+    ) {
       next(error);
       return;
     }
@@ -1886,7 +1893,10 @@ export async function changeOwnWorkshopPassword(
       updatedAtEatDisplay: nowEat.display,
     });
   } catch (error) {
-    if (error instanceof DatabaseNotConfiguredError) {
+    if (
+      error instanceof DatabaseNotConfiguredError ||
+      error instanceof DatabaseTemporarilyUnavailableError
+    ) {
       next(error);
       return;
     }
@@ -2016,7 +2026,10 @@ export async function changeOwnWorkshopEmail(
       updatedAtEatDisplay: nowEat.display,
     });
   } catch (error) {
-    if (error instanceof DatabaseNotConfiguredError) {
+    if (
+      error instanceof DatabaseNotConfiguredError ||
+      error instanceof DatabaseTemporarilyUnavailableError
+    ) {
       next(error);
       return;
     }

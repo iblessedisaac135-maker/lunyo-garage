@@ -67,6 +67,7 @@ export async function dispatchPasswordResetNotification(
     const apiKey = process.env.PASSWORD_RESET_API_KEY?.trim();
     const response = await fetch(webhookUrl.toString(), {
       method: 'POST',
+      signal: AbortSignal.timeout(5_000),
       headers: {
         'Content-Type': 'application/json',
         ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),

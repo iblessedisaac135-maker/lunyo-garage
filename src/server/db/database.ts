@@ -49,6 +49,8 @@ const CANDIDATE_DB_ENV_KEYS = [
   'PG_URL',
 ] as const;
 
+const POSTGRES_URL_PATTERN = /^postgres(?:ql)?:\/\//i;
+
 function sanitizeConnectionString(raw: string | undefined | null): string | null {
   if (!raw) return null;
   let cleaned = raw.trim();
@@ -69,6 +71,20 @@ function sanitizeConnectionString(raw: string | undefined | null): string | null
   }
 
   if (!cleaned || cleaned === 'MY_DATABASE_URL') {
+    return null;
+  }
+
+  if (/^https?:\/\//i.test(cleaned)) {
+    console.error(
+      'Database configuration warning: an HTTP/Data API URL was provided instead of a PostgreSQL connection string (postgresql://...).',
+    );
+    return null;
+  }
+
+  if (!POSTGRES_URL_PATTERN.test(cleaned)) {
+    console.error(
+      'Database configuration warning: connection string does not start with postgres:// or postgresql://.',
+    );
     return null;
   }
 
@@ -133,6 +149,78 @@ function resolveSslOption(connectionString: string): false | { rejectUnauthorize
   }
 }
 
+export class DatabaseTemporarilyUnavailableError extends Error {
+  readonly causeError?: unknown;
+
+  constructor(
+    message = 'Our database is waking up or temporarily busy. Please try again in a few seconds.',
+    causeError?: unknown,
+  ) {
+    super(message);
+    this.name = 'DatabaseTemporarilyUnavailableError';
+    this.causeError = causeError;
+  }
+}
+
+const TRANSIENT_PG_CODES = new Set([
+  '08000',
+  '08001',
+  '08003',
+  '08004',
+  '08006',
+  '08007',
+  '08P01',
+  '40001',
+  '53300',
+  '57P01',
+  '57P02',
+  '57P03',
+]);
+
+const TRANSIENT_NET_CODES = new Set([
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  'EPIPE',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+]);
+
+export function isTransientDatabaseError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = String((error as { code?: unknown }).code ?? '').toUpperCase();
+  if (TRANSIENT_PG_CODES.has(code) || TRANSIENT_NET_CODES.has(code)) {
+    return true;
+  }
+  const msg = error instanceof Error ? error.message.toLowerCase() : '';
+  return (
+    msg.includes('connection terminated') ||
+    msg.includes('timeout expired') ||
+    msg.includes('query read timeout') ||
+    msg.includes('connection timeout') ||
+    msg.includes('client has encountered a connection error') ||
+    msg.includes('the database system is starting up') ||
+    msg.includes('terminating connection due to administrator command') ||
+    msg.includes('sorry, too many clients already') ||
+    msg.includes('remaining connection slots are reserved')
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function resetBrokenPool(): void {
+  if (!poolInstance) return;
+  const stalePool = poolInstance;
+  poolInstance = null;
+  stalePool.end().catch(() => {
+    // Ignore errors when closing an already-broken pool
+  });
+}
+
 function resolveSchemaSqlPath(): string {
   const currentDir = resolveCurrentDir();
   const candidates = [
@@ -192,17 +280,110 @@ export function getPool(): Pool {
   const pool = new Pool({
     connectionString,
     ssl: resolveSslOption(connectionString),
-    max: 5,
-    idleTimeoutMillis: 10_000,
-    connectionTimeoutMillis: 12_000,
+    max: 3,
+    idleTimeoutMillis: 5_000,
+    connectionTimeoutMillis: 6_500,
+    query_timeout: 7_500,
+    statement_timeout: 7_500,
+    allowExitOnIdle: true,
   });
 
   pool.on('error', (err) => {
-    console.error('Unexpected PostgreSQL pool error:', err);
+    console.error('PostgreSQL pool idle error (resetting pool):', err?.message || err);
+    if (poolInstance === pool) {
+      resetBrokenPool();
+    }
   });
 
   poolInstance = pool;
   return pool;
+}
+
+async function runSchemaSyncOnce(): Promise<void> {
+  const pool = getPool();
+  const migrationPaths = resolveMigrationSqlPaths();
+  let client: PoolClient | null = null;
+
+  try {
+    client = await pool.connect();
+
+    // Fast path: skip advisory lock & 50+ DDL statements when core tables + all migrations exist
+    const quickCheck = await client.query<{
+      has_users: boolean;
+      has_migrations: boolean;
+    }>(
+      `SELECT
+        to_regclass('public.users') IS NOT NULL AS has_users,
+        to_regclass('public.schema_migrations') IS NOT NULL AS has_migrations`,
+    );
+
+    const hasUsers = Boolean(quickCheck.rows[0]?.has_users);
+    const hasMigrations = Boolean(quickCheck.rows[0]?.has_migrations);
+
+    if (hasUsers && hasMigrations) {
+      const appliedQuick = await client.query<{ id: string }>('SELECT id FROM schema_migrations');
+      const appliedSet = new Set(appliedQuick.rows.map((r) => r.id));
+      const pendingMigrations = migrationPaths.filter(
+        (p) => !appliedSet.has(path.basename(p, '.sql')),
+      );
+      if (pendingMigrations.length === 0) {
+        return;
+      }
+    }
+
+    const schemaSql = fs.readFileSync(resolveSchemaSqlPath(), 'utf8');
+
+    await client.query('BEGIN');
+    // Advisory lock prevents race conditions when concurrent serverless cold starts run DDL
+    await client.query('SELECT pg_advisory_xact_lock(74829103)');
+
+    const lockCheck = await client.query<{
+      has_users: boolean;
+      has_migrations: boolean;
+    }>(
+      `SELECT
+        to_regclass('public.users') IS NOT NULL AS has_users,
+        to_regclass('public.schema_migrations') IS NOT NULL AS has_migrations`,
+    );
+
+    if (!lockCheck.rows[0]?.has_users || !lockCheck.rows[0]?.has_migrations) {
+      await client.query(schemaSql);
+    }
+
+    const appliedMigrationIds = new Set<string>();
+    const migrationTableCheck = await client.query<{ exists: string | null }>(
+      "SELECT to_regclass('public.schema_migrations')::text AS exists",
+    );
+    if (migrationTableCheck.rows[0]?.exists) {
+      const appliedRes = await client.query<{ id: string }>('SELECT id FROM schema_migrations');
+      for (const row of appliedRes.rows) {
+        appliedMigrationIds.add(row.id);
+      }
+    }
+
+    for (const migrationPath of migrationPaths) {
+      const migrationId = path.basename(migrationPath, '.sql');
+      if (appliedMigrationIds.has(migrationId)) {
+        continue;
+      }
+      const migrationSql = fs.readFileSync(migrationPath, 'utf8');
+      if (migrationSql.trim()) {
+        await client.query(migrationSql);
+      }
+    }
+    await client.query('COMMIT');
+  } catch (error) {
+    if (client) {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        // Ignore rollback failure if transaction already aborted
+      }
+    }
+    throw error;
+  } finally {
+    client?.release();
+  }
 }
 
 export async function ensureDatabaseSchema(): Promise<void> {
@@ -211,52 +392,33 @@ export async function ensureDatabaseSchema(): Promise<void> {
   }
 
   schemaInitPromise = (async () => {
-    let client: PoolClient | null = null;
     try {
-      const pool = getPool();
-      const schemaSql = fs.readFileSync(resolveSchemaSqlPath(), 'utf8');
-      const migrationPaths = resolveMigrationSqlPaths();
-      client = await pool.connect();
-
-      await client.query('BEGIN');
-      // Advisory lock prevents race conditions when concurrent serverless cold starts run DDL
-      await client.query('SELECT pg_advisory_xact_lock(74829103)');
-      await client.query(schemaSql);
-
-      const appliedMigrationIds = new Set<string>();
-      const migrationTableCheck = await client.query<{ exists: string | null }>(
-        "SELECT to_regclass('public.schema_migrations')::text AS exists",
-      );
-      if (migrationTableCheck.rows[0]?.exists) {
-        const appliedRes = await client.query<{ id: string }>('SELECT id FROM schema_migrations');
-        for (const row of appliedRes.rows) {
-          appliedMigrationIds.add(row.id);
-        }
+      await runSchemaSyncOnce();
+    } catch (firstError) {
+      if (firstError instanceof DatabaseNotConfiguredError) {
+        schemaInitPromise = null;
+        throw firstError;
       }
-
-      for (const migrationPath of migrationPaths) {
-        const migrationId = path.basename(migrationPath, '.sql');
-        if (appliedMigrationIds.has(migrationId)) {
-          continue;
-        }
-        const migrationSql = fs.readFileSync(migrationPath, 'utf8');
-        if (migrationSql.trim()) {
-          await client.query(migrationSql);
-        }
-      }
-      await client.query('COMMIT');
-    } catch (error) {
-      if (client) {
+      if (isTransientDatabaseError(firstError)) {
+        console.warn(
+          'Transient PostgreSQL error during schema verification; resetting pool and retrying once:',
+          firstError instanceof Error ? firstError.message : firstError,
+        );
+        resetBrokenPool();
+        await sleep(350);
         try {
-          await client.query('ROLLBACK');
-        } catch {
-          // Ignore rollback failure if transaction already aborted
+          await runSchemaSyncOnce();
+          return;
+        } catch (retryError) {
+          schemaInitPromise = null;
+          if (isTransientDatabaseError(retryError)) {
+            throw new DatabaseTemporarilyUnavailableError(undefined, retryError);
+          }
+          throw retryError;
         }
       }
       schemaInitPromise = null;
-      throw error;
-    } finally {
-      client?.release();
+      throw firstError;
     }
   })();
 
@@ -268,8 +430,28 @@ export async function query<T extends QueryResultRow = QueryResultRow>(
   params: unknown[] = [],
 ): Promise<QueryResult<T>> {
   await ensureDatabaseSchema();
-  const pool = getPool();
-  return pool.query<T>(sql, params);
+
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const pool = getPool();
+      return await pool.query<T>(sql, params);
+    } catch (error) {
+      if (error instanceof DatabaseNotConfiguredError) {
+        throw error;
+      }
+      if (isTransientDatabaseError(error)) {
+        resetBrokenPool();
+        if (attempt < 2) {
+          await sleep(250);
+          continue;
+        }
+        throw new DatabaseTemporarilyUnavailableError(undefined, error);
+      }
+      throw error;
+    }
+  }
+
+  throw new DatabaseTemporarilyUnavailableError();
 }
 
 export async function queryOne<T extends QueryResultRow = QueryResultRow>(
@@ -284,11 +466,43 @@ export async function runInTransaction<T>(
   fn: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
   await ensureDatabaseSchema();
-  const pool = getPool();
-  const client = await pool.connect();
+
+  let client: PoolClient | null = null;
+  let begun = false;
+
+  // Retry only during connection acquisition or BEGIN (before executing mutations)
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const pool = getPool();
+      client = await pool.connect();
+      await client.query('BEGIN');
+      begun = true;
+      break;
+    } catch (error) {
+      client?.release();
+      client = null;
+      begun = false;
+
+      if (error instanceof DatabaseNotConfiguredError) {
+        throw error;
+      }
+      if (isTransientDatabaseError(error)) {
+        resetBrokenPool();
+        if (attempt < 2) {
+          await sleep(250);
+          continue;
+        }
+        throw new DatabaseTemporarilyUnavailableError(undefined, error);
+      }
+      throw error;
+    }
+  }
+
+  if (!client || !begun) {
+    throw new DatabaseTemporarilyUnavailableError();
+  }
 
   try {
-    await client.query('BEGIN');
     const result = await fn(client);
     await client.query('COMMIT');
     return result;
@@ -297,6 +511,10 @@ export async function runInTransaction<T>(
       await client.query('ROLLBACK');
     } catch {
       // Ignore rollback errors if transaction already aborted
+    }
+    if (isTransientDatabaseError(error)) {
+      resetBrokenPool();
+      throw new DatabaseTemporarilyUnavailableError(undefined, error);
     }
     throw error;
   } finally {
@@ -310,6 +528,24 @@ export function isUniqueViolation(error: unknown): boolean {
   if (code === '23505') return true;
   const msg = error instanceof Error ? error.message : '';
   return msg.includes('duplicate key value violates unique constraint');
+}
+
+export function getDatabasePoolDiagnostics(): {
+  configured: boolean;
+  schemaInitialized: boolean;
+  poolActive: boolean;
+  totalCount: number;
+  idleCount: number;
+  waitingCount: number;
+} {
+  return {
+    configured: isDatabaseConfigured(),
+    schemaInitialized: schemaInitPromise !== null,
+    poolActive: poolInstance !== null,
+    totalCount: poolInstance?.totalCount ?? 0,
+    idleCount: poolInstance?.idleCount ?? 0,
+    waitingCount: poolInstance?.waitingCount ?? 0,
+  };
 }
 
 export function setDatabasePoolForTesting(

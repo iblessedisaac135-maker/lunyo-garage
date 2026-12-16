@@ -13,6 +13,7 @@ import {
   UserCheck,
   Wrench,
 } from 'lucide-react';
+import { apiFetchJson } from '../shared/apiFetch';
 import {
   CustomerProfilePanel,
   type PendingEmailChangeInfo,
@@ -154,13 +155,25 @@ export function CustomerPortal({
     setLoading(true);
     setLoadError(null);
     try {
-      const response = await fetch(`/api/customers/${initialCustomer.id}`, {
-        credentials: 'include',
+      const result = await apiFetchJson<{
+        customer?: CustomerAccount;
+        emailVerificationConfigured?: boolean;
+        pendingEmailChange?: PendingEmailChangeInfo | null;
+        vehicles?: VehicleRecord[];
+        serviceRequests?: ServiceRequestRecord[];
+        appointmentRequests?: AppointmentRequestRecord[];
+        repairJobs?: RepairJobRecord[];
+        serviceHistory?: ServiceHistoryRecord[];
+        auditLogs?: AuditLogRecord[];
+        error?: string;
+      }>(`/api/customers/${initialCustomer.id}`, {
+        retryOnTransient: true,
+        timeoutMs: 14_000,
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        if (response.status === 401) {
+      const data = result.data;
+      if (!result.ok) {
+        if (result.status === 401) {
           if (onSessionExpired) {
             onSessionExpired();
           } else {
@@ -168,12 +181,14 @@ export function CustomerPortal({
           }
           return;
         }
-        setLoadError(data?.error || 'Could not load your account records.');
+        setLoadError(result.errorMessage || 'Could not load your account records.');
         return;
       }
 
-      setCustomer(data.customer);
-      onProfileSynced?.(data.customer);
+      if (data.customer) {
+        setCustomer(data.customer);
+        onProfileSynced?.(data.customer);
+      }
       setEmailVerificationConfigured(Boolean(data.emailVerificationConfigured));
       setPendingEmailChange(data.pendingEmailChange ?? null);
       setVehicles(Array.isArray(data.vehicles) ? data.vehicles : []);
@@ -184,8 +199,6 @@ export function CustomerPortal({
       setRepairJobs(Array.isArray(data.repairJobs) ? data.repairJobs : []);
       setServiceHistory(Array.isArray(data.serviceHistory) ? data.serviceHistory : []);
       setAuditLogs(Array.isArray(data.auditLogs) ? data.auditLogs : []);
-    } catch {
-      setLoadError('Network error while loading your private portal.');
     } finally {
       setLoading(false);
     }
@@ -221,9 +234,13 @@ export function CustomerPortal({
     setVehicleError(null);
 
     try {
-      const response = await fetch(`/api/customers/${customer.id}/vehicles`, {
+      const result = await apiFetchJson<{
+        fieldErrors?: Record<string, string>;
+        error?: string;
+      }>(`/api/customers/${customer.id}/vehicles`, {
         method: 'POST',
-        credentials: 'include',
+        retryOnDbWakeup: true,
+        timeoutMs: 15_000,
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -235,14 +252,14 @@ export function CustomerPortal({
           notes: vehicleNotes,
         }),
       });
-      const data = await response.json().catch(() => ({}));
+      const data = result.data;
 
-      if (!response.ok) {
+      if (!result.ok) {
         setVehicleError(
           data?.fieldErrors?.plate_number ||
             data?.fieldErrors?.make_model ||
             data?.fieldErrors?.vehicle_year ||
-            data?.error ||
+            result.errorMessage ||
             'Could not save vehicle.',
         );
         return;
@@ -253,25 +270,20 @@ export function CustomerPortal({
       setVehicleYear('');
       setVehicleNotes('');
       await loadPortal();
-    } catch {
-      setVehicleError('Unable to reach server.');
     } finally {
       setVehicleSaving(false);
     }
   };
 
   const handleRemoveVehicle = async (vehicleId: number) => {
-    try {
-      const response = await fetch(`/api/vehicles/${vehicleId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
-      if (response.ok) {
-        await loadPortal();
-      }
-    } catch {
-      // Ignore silent network interruption
+    const result = await apiFetchJson(`/api/vehicles/${vehicleId}`, {
+      method: 'DELETE',
+      retryOnDbWakeup: true,
+      timeoutMs: 12_000,
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+    if (result.ok) {
+      await loadPortal();
     }
   };
 
@@ -281,9 +293,13 @@ export function CustomerPortal({
     setSrError(null);
 
     try {
-      const response = await fetch(`/api/customers/${customer.id}/service-requests`, {
+      const result = await apiFetchJson<{
+        fieldErrors?: Record<string, string>;
+        error?: string;
+      }>(`/api/customers/${customer.id}/service-requests`, {
         method: 'POST',
-        credentials: 'include',
+        retryOnDbWakeup: true,
+        timeoutMs: 15_000,
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -294,13 +310,13 @@ export function CustomerPortal({
           description: srDescription,
         }),
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
+      const data = result.data;
+      if (!result.ok) {
         setSrError(
           data?.fieldErrors?.service_type ||
             data?.fieldErrors?.description ||
             data?.fieldErrors?.vehicle_id ||
-            data?.error ||
+            result.errorMessage ||
             'Could not submit service request.',
         );
         return;
@@ -310,25 +326,20 @@ export function CustomerPortal({
       setSrServiceType('');
       setSrDescription('');
       await loadPortal();
-    } catch {
-      setSrError('Unable to reach server.');
     } finally {
       setSrSaving(false);
     }
   };
 
   const handleRemoveServiceRequest = async (requestId: number) => {
-    try {
-      const response = await fetch(`/api/service-requests/${requestId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
-      if (response.ok) {
-        await loadPortal();
-      }
-    } catch {
-      // Ignore silent network interruption
+    const result = await apiFetchJson(`/api/service-requests/${requestId}`, {
+      method: 'DELETE',
+      retryOnDbWakeup: true,
+      timeoutMs: 12_000,
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+    if (result.ok) {
+      await loadPortal();
     }
   };
 
@@ -338,9 +349,13 @@ export function CustomerPortal({
     setApError(null);
 
     try {
-      const response = await fetch(`/api/customers/${customer.id}/appointments`, {
+      const result = await apiFetchJson<{
+        fieldErrors?: Record<string, string>;
+        error?: string;
+      }>(`/api/customers/${customer.id}/appointments`, {
         method: 'POST',
-        credentials: 'include',
+        retryOnDbWakeup: true,
+        timeoutMs: 15_000,
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -352,14 +367,14 @@ export function CustomerPortal({
           reason: apReason,
         }),
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
+      const data = result.data;
+      if (!result.ok) {
         setApError(
           data?.fieldErrors?.preferred_date ||
             data?.fieldErrors?.preferred_time ||
             data?.fieldErrors?.reason ||
             data?.fieldErrors?.vehicle_id ||
-            data?.error ||
+            result.errorMessage ||
             'Could not save appointment request.',
         );
         return;
@@ -370,25 +385,20 @@ export function CustomerPortal({
       setApTime('09:00 EAT');
       setApReason('');
       await loadPortal();
-    } catch {
-      setApError('Unable to reach server.');
     } finally {
       setApSaving(false);
     }
   };
 
   const handleRemoveAppointment = async (appointmentId: number) => {
-    try {
-      const response = await fetch(`/api/appointments/${appointmentId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
-      if (response.ok) {
-        await loadPortal();
-      }
-    } catch {
-      // Ignore silent network interruption
+    const result = await apiFetchJson(`/api/appointments/${appointmentId}`, {
+      method: 'DELETE',
+      retryOnDbWakeup: true,
+      timeoutMs: 12_000,
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+    if (result.ok) {
+      await loadPortal();
     }
   };
 
@@ -397,21 +407,27 @@ export function CustomerPortal({
     setPrivacyCheckResult(null);
     const otherCustomerId = customer.id + 1;
     try {
-      const response = await fetch(`/api/customers/${otherCustomerId}`, {
-        credentials: 'include',
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
-      const data = await response.json().catch(() => ({}));
+      const result = await apiFetchJson<{ error?: string }>(
+        `/api/customers/${otherCustomerId}`,
+        {
+          retryOnTransient: true,
+          timeoutMs: 12_000,
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        },
+      );
+      if (result.networkError) {
+        setPrivacyCheckResult({
+          status: 0,
+          message: result.errorMessage || 'Could not reach server to run privacy check.',
+        });
+        return;
+      }
       setPrivacyCheckResult({
-        status: response.status,
-        message: data?.error || 'Server denied access to another customer account.',
+        status: result.status,
+        message:
+          result.errorMessage || 'Server denied access to another customer account.',
       });
       await loadPortal();
-    } catch {
-      setPrivacyCheckResult({
-        status: 0,
-        message: 'Could not reach server to run privacy check.',
-      });
     } finally {
       setPrivacyChecking(false);
     }

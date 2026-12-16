@@ -24,34 +24,53 @@ export async function hashPassword(plainPassword: string): Promise<string> {
 }
 
 export async function verifyPassword(plainPassword: string, storedHash: string): Promise<boolean> {
-  const parts = storedHash.split('$');
-  if (parts.length !== 6 || parts[0] !== 'scrypt') {
-    return false;
-  }
+  try {
+    if (typeof plainPassword !== 'string' || typeof storedHash !== 'string') {
+      return false;
+    }
 
-  const n = Number(parts[1]);
-  const r = Number(parts[2]);
-  const p = Number(parts[3]);
-  const salt = parts[4];
-  const expectedHex = parts[5];
+    const parts = storedHash.split('$');
+    if (parts.length !== 6 || parts[0] !== 'scrypt') {
+      return false;
+    }
 
-  if (!Number.isInteger(n) || !Number.isInteger(r) || !Number.isInteger(p) || !salt || !expectedHex) {
-    return false;
-  }
+    const n = Number(parts[1]);
+    const r = Number(parts[2]);
+    const p = Number(parts[3]);
+    const salt = parts[4];
+    const expectedHex = parts[5];
 
-  const expectedBuf = Buffer.from(expectedHex, 'hex');
-  const derivedKey = await new Promise<Buffer>((resolve, reject) => {
-    crypto.scrypt(plainPassword, salt, expectedBuf.length, { N: n, r, p }, (err, key) => {
-      if (err) reject(err);
-      else resolve(key);
+    if (
+      !Number.isInteger(n) ||
+      !Number.isInteger(r) ||
+      !Number.isInteger(p) ||
+      !salt ||
+      !expectedHex ||
+      expectedHex.length % 2 !== 0
+    ) {
+      return false;
+    }
+
+    const expectedBuf = Buffer.from(expectedHex, 'hex');
+    if (expectedBuf.length === 0) {
+      return false;
+    }
+
+    const derivedKey = await new Promise<Buffer>((resolve, reject) => {
+      crypto.scrypt(plainPassword, salt, expectedBuf.length, { N: n, r, p }, (err, key) => {
+        if (err) reject(err);
+        else resolve(key);
+      });
     });
-  });
 
-  if (derivedKey.length !== expectedBuf.length) {
+    if (derivedKey.length !== expectedBuf.length) {
+      return false;
+    }
+
+    return crypto.timingSafeEqual(derivedKey, expectedBuf);
+  } catch {
     return false;
   }
-
-  return crypto.timingSafeEqual(derivedKey, expectedBuf);
 }
 
 export function generateSessionToken(): { rawToken: string; tokenHash: string } {

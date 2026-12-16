@@ -2,6 +2,7 @@ import net from 'node:net';
 import type { NextFunction, Request, Response } from 'express';
 import {
   DatabaseNotConfiguredError,
+  DatabaseTemporarilyUnavailableError,
   isUniqueViolation,
   query,
   queryOne,
@@ -591,7 +592,10 @@ export async function updateCustomerProfile(
       },
     });
   } catch (error: unknown) {
-    if (error instanceof DatabaseNotConfiguredError) {
+    if (
+      error instanceof DatabaseNotConfiguredError ||
+      error instanceof DatabaseTemporarilyUnavailableError
+    ) {
       next(error);
       return;
     }
@@ -775,6 +779,7 @@ export async function requestCustomerEmailChange(
       const appBaseUrl = process.env.APP_URL?.trim() || process.env.URL?.trim() || '';
       const dispatchRes = await fetch(webhookUrl.toString(), {
         method: 'POST',
+        signal: AbortSignal.timeout(5_000),
         headers: {
           'Content-Type': 'application/json',
           ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
@@ -830,7 +835,10 @@ export async function requestCustomerEmailChange(
         },
       });
     } catch (error) {
-      if (error instanceof DatabaseNotConfiguredError) {
+      if (
+        error instanceof DatabaseNotConfiguredError ||
+        error instanceof DatabaseTemporarilyUnavailableError
+      ) {
         next(error);
         return;
       }
@@ -972,7 +980,10 @@ export async function verifyCustomerEmailChange(
       email: requestRow.pending_email,
     });
   } catch (error: unknown) {
-    if (error instanceof DatabaseNotConfiguredError) {
+    if (
+      error instanceof DatabaseNotConfiguredError ||
+      error instanceof DatabaseTemporarilyUnavailableError
+    ) {
       next(error);
       return;
     }
@@ -1135,7 +1146,10 @@ export async function addCustomerVehicle(
       vehicle: mapVehicleRow(createdVehicle),
     });
   } catch (error) {
-    if (error instanceof DatabaseNotConfiguredError) {
+    if (
+      error instanceof DatabaseNotConfiguredError ||
+      error instanceof DatabaseTemporarilyUnavailableError
+    ) {
       next(error);
       return;
     }

@@ -19,6 +19,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { StaffAccount } from '../context/AuthContext';
+import { apiFetchJson } from '../shared/apiFetch';
 
 interface WorkshopJobCard {
   id: number;
@@ -255,14 +256,24 @@ export function WorkshopPortal({
     setLoadError(null);
 
     try {
-      const response = await fetch('/api/workshop/overview', {
-        credentials: 'include',
+      const result = await apiFetchJson<{
+        repairJobs?: WorkshopJobCard[];
+        staff?: WorkshopStaffMember[];
+        mechanics?: WorkshopStaffMember[];
+        serviceRequests?: WorkshopServiceRequest[];
+        appointments?: WorkshopAppointment[];
+        inquiries?: WorkshopInquiry[];
+        customers?: CustomerDirectoryEntry[];
+        error?: string;
+      }>('/api/workshop/overview', {
+        retryOnTransient: true,
+        timeoutMs: 14_000,
         headers: authHeaders(),
       });
-      const data = await response.json().catch(() => ({}));
+      const data = result.data;
 
-      if (!response.ok) {
-        if (response.status === 401) {
+      if (!result.ok) {
+        if (result.status === 401) {
           if (onSessionExpired) {
             onSessionExpired();
           } else {
@@ -270,7 +281,7 @@ export function WorkshopPortal({
           }
           return;
         }
-        setLoadError(data?.error || 'Could not load workshop operations data.');
+        setLoadError(result.errorMessage || 'Could not load workshop operations data.');
         return;
       }
 
@@ -296,17 +307,20 @@ export function WorkshopPortal({
       });
 
       if (staffUser.role === 'admin' || staffUser.role === 'super_admin') {
-        const auditRes = await fetch('/api/admin/audit-logs', {
-          credentials: 'include',
-          headers: authHeaders(),
-        });
+        const auditRes = await apiFetchJson<{ auditLogs?: AdminAuditLogEntry[] }>(
+          '/api/admin/audit-logs',
+          {
+            retryOnTransient: true,
+            timeoutMs: 12_000,
+            headers: authHeaders(),
+          },
+        );
         if (auditRes.ok) {
-          const auditData = await auditRes.json().catch(() => ({}));
-          setAuditLogs(Array.isArray(auditData.auditLogs) ? auditData.auditLogs : []);
+          setAuditLogs(
+            Array.isArray(auditRes.data.auditLogs) ? auditRes.data.auditLogs : [],
+          );
         }
       }
-    } catch {
-      setLoadError('Network error while loading Entebbe Central Garage workshop operations.');
     } finally {
       setLoading(false);
     }
@@ -344,18 +358,20 @@ export function WorkshopPortal({
 
     let active = true;
     setUpdatesLoading(true);
-    fetch(`/api/workshop/jobs/${selectedJob.id}/updates`, {
-      credentials: 'include',
-      headers: authHeaders(),
-    })
-      .then((res) => res.json().catch(() => ({})))
-      .then((data) => {
-        if (active && Array.isArray(data.updates)) {
-          setJobUpdates(data.updates);
+    apiFetchJson<{ updates?: JobCardUpdateEntry[] }>(
+      `/api/workshop/jobs/${selectedJob.id}/updates`,
+      {
+        retryOnTransient: true,
+        timeoutMs: 12_000,
+        headers: authHeaders(),
+      },
+    )
+      .then((result) => {
+        if (active && result.ok && Array.isArray(result.data.updates)) {
+          setJobUpdates(result.data.updates);
+        } else if (active && !result.ok) {
+          setJobUpdates([]);
         }
-      })
-      .catch(() => {
-        if (active) setJobUpdates([]);
       })
       .finally(() => {
         if (active) setUpdatesLoading(false);
@@ -427,9 +443,14 @@ export function WorkshopPortal({
     setCreatingJob(true);
 
     try {
-      const response = await fetch('/api/workshop/jobs', {
+      const result = await apiFetchJson<{
+        repairJob?: WorkshopJobCard;
+        message?: string;
+        error?: string;
+      }>('/api/workshop/jobs', {
         method: 'POST',
-        credentials: 'include',
+        retryOnDbWakeup: true,
+        timeoutMs: 15_000,
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           customer_id: Number(newJobCustomerId),
@@ -443,11 +464,11 @@ export function WorkshopPortal({
           diagnosis_notes: newJobDiagnosis,
         }),
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
+      const data = result.data;
+      if (!result.ok) {
         setActionNotice({
           type: 'error',
-          message: data?.error || 'Could not open repair job card.',
+          message: result.errorMessage || 'Could not open repair job card.',
         });
         return;
       }
@@ -469,11 +490,6 @@ export function WorkshopPortal({
         message: data?.message || 'Repair job card created successfully.',
       });
       await loadWorkshop();
-    } catch {
-      setActionNotice({
-        type: 'error',
-        message: 'Network error while creating repair job card.',
-      });
     } finally {
       setCreatingJob(false);
     }
@@ -484,21 +500,25 @@ export function WorkshopPortal({
     setSavingAssignment(true);
     setActionNotice(null);
     try {
-      const response = await fetch(`/api/workshop/jobs/${selectedJob.id}/assign`, {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-          assigned_mechanic_user_id: editAssignedMechanicId
-            ? Number(editAssignedMechanicId)
-            : null,
-        }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
+      const result = await apiFetchJson<{ message?: string; error?: string }>(
+        `/api/workshop/jobs/${selectedJob.id}/assign`,
+        {
+          method: 'PATCH',
+          retryOnDbWakeup: true,
+          timeoutMs: 15_000,
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            assigned_mechanic_user_id: editAssignedMechanicId
+              ? Number(editAssignedMechanicId)
+              : null,
+          }),
+        },
+      );
+      const data = result.data;
+      if (!result.ok) {
         setActionNotice({
           type: 'error',
-          message: data?.error || 'Could not update mechanic assignment.',
+          message: result.errorMessage || 'Could not update mechanic assignment.',
         });
         return;
       }
@@ -507,11 +527,6 @@ export function WorkshopPortal({
         message: data?.message || 'Mechanic assignment updated.',
       });
       await loadWorkshop();
-    } catch {
-      setActionNotice({
-        type: 'error',
-        message: 'Network error while updating mechanic assignment.',
-      });
     } finally {
       setSavingAssignment(false);
     }
@@ -537,17 +552,21 @@ export function WorkshopPortal({
           : null;
       }
 
-      const response = await fetch(`/api/workshop/jobs/${selectedJob.id}`, {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(payload),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
+      const result = await apiFetchJson<{ message?: string; error?: string }>(
+        `/api/workshop/jobs/${selectedJob.id}`,
+        {
+          method: 'PATCH',
+          retryOnDbWakeup: true,
+          timeoutMs: 15_000,
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(payload),
+        },
+      );
+      const data = result.data;
+      if (!result.ok) {
         setActionNotice({
           type: 'error',
-          message: data?.error || 'Could not update repair job card.',
+          message: result.errorMessage || 'Could not update repair job card.',
         });
         return;
       }
@@ -558,11 +577,6 @@ export function WorkshopPortal({
       });
       setEditProgressNote('');
       await loadWorkshop();
-    } catch {
-      setActionNotice({
-        type: 'error',
-        message: 'Network error while saving job card update.',
-      });
     } finally {
       setSavingJobEdit(false);
     }
@@ -574,32 +588,26 @@ export function WorkshopPortal({
     successFallback: string,
   ) => {
     setActionNotice(null);
-    try {
-      const response = await fetch(endpoint, {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ status }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setActionNotice({
-          type: 'error',
-          message: data?.error || 'Unable to update status.',
-        });
-        return;
-      }
-      setActionNotice({
-        type: 'success',
-        message: data?.message || successFallback,
-      });
-      await loadWorkshop();
-    } catch {
+    const result = await apiFetchJson<{ message?: string; error?: string }>(endpoint, {
+      method: 'PATCH',
+      retryOnDbWakeup: true,
+      timeoutMs: 15_000,
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ status }),
+    });
+    const data = result.data;
+    if (!result.ok) {
       setActionNotice({
         type: 'error',
-        message: 'Network error while updating status.',
+        message: result.errorMessage || 'Unable to update status.',
       });
+      return;
     }
+    setActionNotice({
+      type: 'success',
+      message: data?.message || successFallback,
+    });
+    await loadWorkshop();
   };
 
   const handleCreateStaff = async (e: FormEvent) => {
@@ -608,9 +616,14 @@ export function WorkshopPortal({
     setActionNotice(null);
 
     try {
-      const response = await fetch('/api/admin/staff', {
+      const result = await apiFetchJson<{
+        fieldErrors?: Record<string, string>;
+        message?: string;
+        error?: string;
+      }>('/api/admin/staff', {
         method: 'POST',
-        credentials: 'include',
+        retryOnDbWakeup: true,
+        timeoutMs: 15_000,
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           full_name: staffFullName,
@@ -622,15 +635,16 @@ export function WorkshopPortal({
           password: staffPassword,
         }),
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
+      const data = result.data;
+      if (!result.ok) {
         const firstFieldErr =
           data?.fieldErrors && typeof data.fieldErrors === 'object'
             ? Object.values(data.fieldErrors).find((v) => typeof v === 'string')
             : null;
         setActionNotice({
           type: 'error',
-          message: (firstFieldErr as string) || data?.error || 'Could not create staff account.',
+          message:
+            (firstFieldErr as string) || result.errorMessage || 'Could not create staff account.',
         });
         return;
       }
@@ -646,11 +660,6 @@ export function WorkshopPortal({
         message: data?.message || 'Staff account created.',
       });
       await loadWorkshop();
-    } catch {
-      setActionNotice({
-        type: 'error',
-        message: 'Network error while creating staff account.',
-      });
     } finally {
       setCreatingStaff(false);
     }
@@ -661,35 +670,32 @@ export function WorkshopPortal({
     if (!draft) return;
     setActionNotice(null);
 
-    try {
-      const response = await fetch(`/api/admin/staff/${staffUserId}`, {
+    const result = await apiFetchJson<{ message?: string; error?: string }>(
+      `/api/admin/staff/${staffUserId}`,
+      {
         method: 'PATCH',
-        credentials: 'include',
+        retryOnDbWakeup: true,
+        timeoutMs: 15_000,
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           role: draft.role,
           status: draft.status,
         }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setActionNotice({
-          type: 'error',
-          message: data?.error || 'Could not update staff permissions.',
-        });
-        return;
-      }
-      setActionNotice({
-        type: 'success',
-        message: data?.message || 'Staff permissions updated.',
-      });
-      await loadWorkshop();
-    } catch {
+      },
+    );
+    const data = result.data;
+    if (!result.ok) {
       setActionNotice({
         type: 'error',
-        message: 'Network error while updating staff account.',
+        message: result.errorMessage || 'Could not update staff permissions.',
       });
+      return;
     }
+    setActionNotice({
+      type: 'success',
+      message: data?.message || 'Staff permissions updated.',
+    });
+    await loadWorkshop();
   };
 
   const handleChangeOwnPassword = async (e: FormEvent) => {
@@ -698,9 +704,15 @@ export function WorkshopPortal({
     setChangingOwnPassword(true);
 
     try {
-      const response = await fetch('/api/workshop/account/change-password', {
+      const result = await apiFetchJson<{
+        token?: string;
+        fieldErrors?: Record<string, string>;
+        message?: string;
+        error?: string;
+      }>('/api/workshop/account/change-password', {
         method: 'POST',
-        credentials: 'include',
+        retryOnDbWakeup: true,
+        timeoutMs: 15_000,
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           current_password: ownCurrentPassword,
@@ -708,9 +720,9 @@ export function WorkshopPortal({
           confirm_password: ownConfirmPassword,
         }),
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        if (response.status === 401 && !data?.fieldErrors?.current_password) {
+      const data = result.data;
+      if (!result.ok) {
+        if (result.status === 401 && !data?.fieldErrors?.current_password) {
           onSessionExpired?.();
           return;
         }
@@ -720,7 +732,8 @@ export function WorkshopPortal({
             : null;
         setActionNotice({
           type: 'error',
-          message: (firstErr as string) || data?.error || 'Could not update your password.',
+          message:
+            (firstErr as string) || result.errorMessage || 'Could not update your password.',
         });
         return;
       }
@@ -735,11 +748,6 @@ export function WorkshopPortal({
         type: 'success',
         message: data?.message || 'Your password has been updated securely.',
       });
-    } catch {
-      setActionNotice({
-        type: 'error',
-        message: 'Network error while updating your password.',
-      });
     } finally {
       setChangingOwnPassword(false);
     }
@@ -751,18 +759,24 @@ export function WorkshopPortal({
     setChangingOwnEmail(true);
 
     try {
-      const response = await fetch('/api/workshop/account/email', {
+      const result = await apiFetchJson<{
+        email?: string;
+        fieldErrors?: Record<string, string>;
+        message?: string;
+        error?: string;
+      }>('/api/workshop/account/email', {
         method: 'PATCH',
-        credentials: 'include',
+        retryOnDbWakeup: true,
+        timeoutMs: 15_000,
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           new_email: ownNewEmail,
           current_password: ownEmailPassword,
         }),
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        if (response.status === 401 && !data?.fieldErrors?.current_password) {
+      const data = result.data;
+      if (!result.ok) {
+        if (result.status === 401 && !data?.fieldErrors?.current_password) {
           onSessionExpired?.();
           return;
         }
@@ -772,7 +786,10 @@ export function WorkshopPortal({
             : null;
         setActionNotice({
           type: 'error',
-          message: (firstErr as string) || data?.error || 'Could not update your email address.',
+          message:
+            (firstErr as string) ||
+            result.errorMessage ||
+            'Could not update your email address.',
         });
         return;
       }
@@ -787,11 +804,6 @@ export function WorkshopPortal({
         message: data?.message || 'Your sign-in email has been updated.',
       });
       await loadWorkshop();
-    } catch {
-      setActionNotice({
-        type: 'error',
-        message: 'Network error while updating your email address.',
-      });
     } finally {
       setChangingOwnEmail(false);
     }

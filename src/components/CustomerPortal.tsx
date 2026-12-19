@@ -835,7 +835,17 @@ export function CustomerPortal({
                       <div>
                         <p className="font-semibold text-[#F5F3EE]">
                           {reqItem.service_type} ·{' '}
-                          <span className="text-[#D4AF37]">{reqItem.status}</span>
+                          <span
+                            className={
+                              reqItem.status === 'Approved'
+                                ? 'text-emerald-300'
+                                : reqItem.status === 'Cancelled'
+                                  ? 'text-rose-300'
+                                  : 'text-amber-300'
+                            }
+                          >
+                            {reqItem.status}
+                          </span>
                         </p>
                         {reqItem.vehicle_plate && (
                           <p className="mt-0.5 font-mono text-xs text-[#A8A29E]">
@@ -964,7 +974,17 @@ export function CustomerPortal({
                         <p className="font-semibold text-[#F5F3EE]">
                           <span className="font-mono">{ap.preferred_date}</span> ·{' '}
                           <span>{ap.preferred_time}</span> ·{' '}
-                          <span className="text-[#D4AF37]">{ap.status}</span>
+                          <span
+                            className={
+                              ap.status === 'Confirmed'
+                                ? 'text-emerald-300'
+                                : ap.status === 'Cancelled'
+                                  ? 'text-rose-300'
+                                  : 'text-amber-300'
+                            }
+                          >
+                            {ap.status}
+                          </span>
                         </p>
                         {ap.vehicle_plate && (
                           <p className="mt-0.5 font-mono text-xs text-[#A8A29E]">
@@ -1010,43 +1030,113 @@ export function CustomerPortal({
               </p>
             ) : (
               <ul className="mt-4 divide-y divide-white/10">
-                {repairJobs.map((job) => (
-                  <li key={job.id} className="py-3 text-sm">
-                    <p className="font-semibold text-[#F5F3EE]">
-                      <span className="font-mono text-[#D4AF37]">{job.job_code}</span> · {job.title}{' '}
-                      · <span className="text-[#D4AF37]">{job.status}</span>
-                    </p>
-                    <p className="mt-0.5 font-mono text-xs text-[#A8A29E]">
-                      {[
-                        job.vehicle_plate ? `Vehicle: ${job.vehicle_plate}` : null,
-                        job.assigned_mechanic_name
-                          ? `Technician: ${job.assigned_mechanic_name}`
-                          : null,
-                        job.priority && job.priority !== 'Normal' ? `Priority: ${job.priority}` : null,
-                        typeof job.estimated_cost_ugx === 'number'
-                          ? `Est. UGX ${job.estimated_cost_ugx.toLocaleString('en-UG')}`
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </p>
-                    {job.diagnosis_notes && (
-                      <p className="mt-1 text-xs text-[#D6D3CD]">
-                        <span className="font-semibold text-[#F5F3EE]">Diagnosis:</span>{' '}
-                        {job.diagnosis_notes}
+                {repairJobs.map((job) => {
+                  const stageIndex =
+                    job.status === 'Delivered'
+                      ? 3
+                      : job.status === 'Completed'
+                        ? 2
+                        : job.status === 'In Progress'
+                          ? 1
+                          : 0;
+                  const statusLabel =
+                    job.status === 'Completed' ? 'Completed · Ready for Pickup' : job.status;
+                  const statusTone =
+                    job.status === 'Completed'
+                      ? 'text-emerald-300'
+                      : job.status === 'Delivered'
+                        ? 'text-[#D4AF37]'
+                        : job.status === 'In Progress'
+                          ? 'text-sky-300'
+                          : 'text-amber-300';
+                  const statusSummary =
+                    job.status === 'Completed'
+                      ? 'Great news — repairs are complete and your vehicle is ready for pickup at Entebbe Central Garage.'
+                      : job.status === 'Delivered'
+                        ? 'Completed and handed over. Your record is safely stored in Service History.'
+                        : job.status === 'In Progress'
+                          ? 'Our technicians are actively working on your vehicle.'
+                          : 'Checked in at our workshop desk and queued for technician inspection.';
+                  const stages = ['Received', 'In Progress', 'Ready for Pickup', 'Delivered'];
+
+                  return (
+                    <li key={job.id} className="space-y-3 py-4 text-sm">
+                      <div>
+                        <p className="font-semibold text-[#F5F3EE]">
+                          <span className="font-mono text-[#D4AF37]">{job.job_code}</span> ·{' '}
+                          {job.title} · <span className={statusTone}>{statusLabel}</span>
+                        </p>
+                        <p
+                          className={`mt-1 text-xs leading-relaxed ${
+                            job.status === 'Completed' ? 'font-medium text-emerald-200' : 'text-[#D6D3CD]'
+                          }`}
+                        >
+                          {statusSummary}
+                        </p>
+                      </div>
+
+                      {/* 4-Step Customer Progress Tracker */}
+                      <div className="grid grid-cols-4 gap-1.5" aria-label={`Repair progress: ${statusLabel}`}>
+                        {stages.map((label, idx) => {
+                          const reached = idx <= stageIndex;
+                          const barClass = !reached
+                            ? 'bg-white/10'
+                            : stageIndex === 2
+                              ? 'bg-emerald-400'
+                              : stageIndex === 3
+                                ? 'bg-[#D4AF37]'
+                                : stageIndex === 1
+                                  ? 'bg-sky-400'
+                                  : 'bg-amber-400';
+                          return (
+                            <div key={label} className="space-y-1">
+                              <div className={`h-1.5 rounded-full ${barClass}`} />
+                              <p
+                                className={`text-[10px] font-medium leading-tight ${
+                                  reached ? 'text-[#F5F3EE]' : 'text-[#6B675E]'
+                                }`}
+                              >
+                                {label}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <p className="font-mono text-xs text-[#A8A29E]">
+                        {[
+                          job.vehicle_plate ? `Vehicle: ${job.vehicle_plate}` : null,
+                          job.assigned_mechanic_name
+                            ? `Technician: ${job.assigned_mechanic_name}`
+                            : null,
+                          job.priority && job.priority !== 'Normal'
+                            ? `Priority: ${job.priority}`
+                            : null,
+                          typeof job.estimated_cost_ugx === 'number'
+                            ? `Est. UGX ${job.estimated_cost_ugx.toLocaleString('en-UG')}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </p>
-                    )}
-                    {job.work_notes && (
-                      <p className="mt-1 text-xs text-[#D6D3CD]">
-                        <span className="font-semibold text-[#F5F3EE]">Work Log:</span>{' '}
-                        {job.work_notes}
+                      {job.diagnosis_notes && (
+                        <p className="text-xs text-[#D6D3CD]">
+                          <span className="font-semibold text-[#F5F3EE]">Diagnosis:</span>{' '}
+                          {job.diagnosis_notes}
+                        </p>
+                      )}
+                      {job.work_notes && (
+                        <p className="text-xs text-[#D6D3CD]">
+                          <span className="font-semibold text-[#F5F3EE]">Work Log:</span>{' '}
+                          {job.work_notes}
+                        </p>
+                      )}
+                      <p className="font-mono text-xs text-[#A8A29E]">
+                        Updated {job.updated_at_eat_display}
                       </p>
-                    )}
-                    <p className="mt-1 font-mono text-xs text-[#A8A29E]">
-                      {job.updated_at_eat_display}
-                    </p>
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>

@@ -586,12 +586,22 @@ export async function createJobCard(
           "UPDATE service_requests SET status = 'Approved' WHERE id = $1 AND customer_id = $2",
           [serviceRequestId, customerId],
         );
+      } else if (vehicleId !== null) {
+        await client.query(
+          "UPDATE service_requests SET status = 'Approved' WHERE customer_id = $1 AND vehicle_id = $2 AND status IN ('Submitted', 'Reviewed')",
+          [customerId, vehicleId],
+        );
       }
 
       if (appointmentId !== null) {
         await client.query(
           "UPDATE appointment_requests SET status = 'Confirmed' WHERE id = $1 AND customer_id = $2",
           [appointmentId, customerId],
+        );
+      } else if (vehicleId !== null) {
+        await client.query(
+          "UPDATE appointment_requests SET status = 'Confirmed' WHERE customer_id = $1 AND vehicle_id = $2 AND status IN ('Pending', 'Rescheduled')",
+          [customerId, vehicleId],
         );
       }
 
@@ -803,6 +813,8 @@ export async function updateJobCard(
       id: string | number;
       customer_id: string | number;
       vehicle_id: string | number | null;
+      service_request_id: string | number | null;
+      appointment_id: string | number | null;
       job_code: string;
       title: string;
       status: string;
@@ -893,6 +905,50 @@ export async function updateJobCard(
         ],
       );
 
+      // Auto-sync any linked or matching pending intake requests when repair progresses or finishes
+      const existingCustomerId = Number(existing.customer_id);
+      const existingVehicleId = existing.vehicle_id !== null ? Number(existing.vehicle_id) : null;
+      const existingRequestId =
+        existing.service_request_id !== null ? Number(existing.service_request_id) : null;
+      const existingAppointmentId =
+        existing.appointment_id !== null ? Number(existing.appointment_id) : null;
+
+      if (
+        nextStatus === 'In Progress' ||
+        nextStatus === 'Completed' ||
+        nextStatus === 'Delivered'
+      ) {
+        if (existingRequestId !== null) {
+          await client.query(
+            "UPDATE service_requests SET status = 'Approved' WHERE id = $1 AND customer_id = $2 AND status IN ('Submitted', 'Reviewed')",
+            [existingRequestId, existingCustomerId],
+          );
+        } else if (
+          existingVehicleId !== null &&
+          (nextStatus === 'Completed' || nextStatus === 'Delivered')
+        ) {
+          await client.query(
+            "UPDATE service_requests SET status = 'Approved' WHERE customer_id = $1 AND vehicle_id = $2 AND status IN ('Submitted', 'Reviewed')",
+            [existingCustomerId, existingVehicleId],
+          );
+        }
+
+        if (existingAppointmentId !== null) {
+          await client.query(
+            "UPDATE appointment_requests SET status = 'Confirmed' WHERE id = $1 AND customer_id = $2 AND status IN ('Pending', 'Rescheduled')",
+            [existingAppointmentId, existingCustomerId],
+          );
+        } else if (
+          existingVehicleId !== null &&
+          (nextStatus === 'Completed' || nextStatus === 'Delivered')
+        ) {
+          await client.query(
+            "UPDATE appointment_requests SET status = 'Confirmed' WHERE customer_id = $1 AND vehicle_id = $2 AND status IN ('Pending', 'Rescheduled')",
+            [existingCustomerId, existingVehicleId],
+          );
+        }
+      }
+
       // Sync completed/delivered repair job directly into customer's service_history
       if (nextStatus === 'Completed' || nextStatus === 'Delivered') {
         const summary = [
@@ -920,8 +976,8 @@ export async function updateJobCard(
             recorded_at_eat_iso = EXCLUDED.recorded_at_eat_iso,
             recorded_at_eat_display = EXCLUDED.recorded_at_eat_display`,
           [
-            Number(existing.customer_id),
-            existing.vehicle_id !== null ? Number(existing.vehicle_id) : null,
+            existingCustomerId,
+            existingVehicleId,
             jobId,
             existing.title,
             summary,
@@ -971,8 +1027,17 @@ export async function updateJobCard(
       return fetchRes.rows[0];
     });
 
+    const responseMessage =
+      nextStatus === 'Completed' && existing.status !== 'Completed'
+        ? `${existing.job_code} marked Completed — customer can now see it as Ready for Pickup, and Service History is updated.`
+        : nextStatus === 'Delivered' && existing.status !== 'Delivered'
+          ? `${existing.job_code} marked Delivered — customer Service History is up to date.`
+          : nextStatus !== existing.status
+            ? `${existing.job_code} updated to ${nextStatus}.`
+            : 'Job card updated successfully.';
+
     res.status(200).json({
-      message: 'Job card updated successfully.',
+      message: responseMessage,
       repairJob: mapJobCardRow(updatedJob),
     });
   } catch (error) {

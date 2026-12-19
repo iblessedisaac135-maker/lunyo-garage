@@ -582,6 +582,62 @@ export function WorkshopPortal({
     }
   };
 
+  const handleQuickJobStatus = async (
+    nextStatus: 'Open' | 'In Progress' | 'Completed' | 'Delivered',
+  ) => {
+    if (!selectedJob || selectedJob.status === nextStatus || savingJobEdit) return;
+    setSavingJobEdit(true);
+    setActionNotice(null);
+
+    try {
+      const result = await apiFetchJson<{ message?: string; error?: string }>(
+        `/api/workshop/jobs/${selectedJob.id}`,
+        {
+          method: 'PATCH',
+          retryOnDbWakeup: true,
+          timeoutMs: 26_000,
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ status: nextStatus }),
+        },
+      );
+      const data = result.data;
+      if (!result.ok) {
+        setActionNotice({
+          type: 'error',
+          message: result.errorMessage || 'Could not update repair status.',
+        });
+        return;
+      }
+
+      setEditStatus(nextStatus);
+      setActionNotice({
+        type: 'success',
+        message: data?.message || `Job card updated to ${nextStatus}.`,
+      });
+      await loadWorkshop();
+    } finally {
+      setSavingJobEdit(false);
+    }
+  };
+
+  const getJobStatusTextClass = (status: string) => {
+    if (status === 'Completed') return 'text-emerald-300';
+    if (status === 'Delivered') return 'text-[#D4AF37]';
+    if (status === 'In Progress') return 'text-sky-300';
+    return 'text-amber-300';
+  };
+
+  const formatJobStatusLabel = (status: string) => {
+    if (status === 'Completed') return 'Completed · Ready';
+    return status;
+  };
+
+  const getIntakeStatusClass = (status: string) => {
+    if (status === 'Confirmed' || status === 'Approved') return 'text-emerald-300';
+    if (status === 'Cancelled') return 'text-rose-300';
+    return 'text-amber-300';
+  };
+
   const handleStatusChange = async (
     endpoint: string,
     status: string,
@@ -903,12 +959,14 @@ export function WorkshopPortal({
       </div>
 
       {/* KPI Metrics Row */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div
+        className={`grid grid-cols-2 gap-4 ${isMechanicOnly ? 'lg:grid-cols-4' : 'sm:grid-cols-3 lg:grid-cols-5'}`}
+      >
         <div className="rounded-lg border border-white/10 bg-[#121216] p-4">
           <p className="text-xs font-semibold tracking-wider text-[#A8A29E] uppercase">
             Open Job Cards
           </p>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[#D4AF37]">
+          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-amber-300">
             {openJobsCount}
           </p>
         </div>
@@ -916,18 +974,28 @@ export function WorkshopPortal({
           <p className="text-xs font-semibold tracking-wider text-[#A8A29E] uppercase">
             In Progress
           </p>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[#F5F3EE]">
+          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-sky-300">
             {inProgressCount}
           </p>
         </div>
         <div className="rounded-lg border border-white/10 bg-[#121216] p-4">
           <p className="text-xs font-semibold tracking-wider text-[#A8A29E] uppercase">
-            {isMechanicOnly ? 'Completed Jobs' : 'Pending Intake'}
+            Completed / Ready
           </p>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[#F5F3EE]">
-            {isMechanicOnly ? completedCount : pendingRequestsCount}
+          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-emerald-300">
+            {completedCount}
           </p>
         </div>
+        {!isMechanicOnly && (
+          <div className="rounded-lg border border-white/10 bg-[#121216] p-4">
+            <p className="text-xs font-semibold tracking-wider text-[#A8A29E] uppercase">
+              Pending Intake
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[#F5F3EE]">
+              {pendingRequestsCount}
+            </p>
+          </div>
+        )}
         <div className="rounded-lg border border-white/10 bg-[#121216] p-4">
           <p className="text-xs font-semibold tracking-wider text-[#A8A29E] uppercase">
             {isMechanicOnly ? 'Total Assigned' : 'New Inquiries / Customers'}
@@ -1221,8 +1289,10 @@ export function WorkshopPortal({
                             <span className="font-mono text-xs font-bold tabular-nums text-[#D4AF37]">
                               {job.job_code} · {job.priority}
                             </span>
-                            <span className="font-mono text-xs font-semibold text-[#F5F3EE]">
-                              {job.status}
+                            <span
+                              className={`font-mono text-xs font-semibold ${getJobStatusTextClass(job.status)}`}
+                            >
+                              {formatJobStatusLabel(job.status)}
                             </span>
                           </div>
                           <p className="mt-1 text-sm font-semibold text-[#F5F3EE]">{job.title}</p>
@@ -1252,7 +1322,11 @@ export function WorkshopPortal({
                 <div className="space-y-6">
                   <div className="border-b border-white/10 pb-4">
                     <p className="font-mono text-xs font-semibold text-[#D4AF37]">
-                      {selectedJob.job_code} · {selectedJob.status} · Priority: {selectedJob.priority}
+                      {selectedJob.job_code} ·{' '}
+                      <span className={getJobStatusTextClass(selectedJob.status)}>
+                        {formatJobStatusLabel(selectedJob.status)}
+                      </span>{' '}
+                      · Priority: {selectedJob.priority}
                     </p>
                     <h3 className="font-display mt-1 text-xl font-bold text-[#F5F3EE]">
                       {selectedJob.title}
@@ -1264,6 +1338,55 @@ export function WorkshopPortal({
                         ? ` · Vehicle: ${selectedJob.vehicle_plate} (${selectedJob.vehicle_make_model || ''})`
                         : ''}
                     </p>
+                  </div>
+
+                  {/* One-Tap Repair Status Bar */}
+                  <div className="rounded-md border border-white/10 bg-[#09090B] p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-[#D6D3CD]">
+                        Quick Status Update (Updates Customer View Instantly)
+                      </p>
+                      <span className="text-[11px] text-[#A8A29E]">
+                        Completed cars sync to Service History
+                      </span>
+                    </div>
+                    <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {(
+                        [
+                          { value: 'Open', label: 'Open' },
+                          { value: 'In Progress', label: 'In Progress' },
+                          { value: 'Completed', label: 'Mark Completed' },
+                          { value: 'Delivered', label: 'Mark Delivered' },
+                        ] as const
+                      ).map((step) => {
+                        const isActive = selectedJob.status === step.value;
+                        const activeStyle =
+                          step.value === 'Completed'
+                            ? 'border-emerald-400/70 bg-emerald-500/15 text-emerald-200'
+                            : step.value === 'Delivered'
+                              ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]'
+                              : step.value === 'In Progress'
+                                ? 'border-sky-400/70 bg-sky-500/15 text-sky-200'
+                                : 'border-amber-400/70 bg-amber-500/15 text-amber-200';
+                        return (
+                          <button
+                            key={step.value}
+                            type="button"
+                            disabled={savingJobEdit || isActive}
+                            onClick={() => void handleQuickJobStatus(step.value)}
+                            className={`min-h-[38px] rounded-md border px-2.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                              isActive
+                                ? activeStyle
+                                : 'border-white/15 bg-[#121216] text-[#D6D3CD] hover:border-[#D4AF37] hover:text-[#F5F3EE] cursor-pointer disabled:opacity-50'
+                            }`}
+                          >
+                            {isActive
+                              ? `✓ ${step.value === 'Completed' ? 'Completed' : step.value === 'Delivered' ? 'Delivered' : step.label}`
+                              : step.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   {/* Mechanic Assignment Box (Manager / Admin Only) */}
@@ -1460,7 +1583,9 @@ export function WorkshopPortal({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="font-semibold text-[#F5F3EE]">
                         {reqItem.service_type} ·{' '}
-                        <span className="text-[#D4AF37]">{reqItem.status}</span>
+                        <span className={getIntakeStatusClass(reqItem.status)}>
+                          {reqItem.status}
+                        </span>
                       </p>
                       <span className="font-mono text-xs tabular-nums text-[#A8A29E]">
                         {reqItem.created_at_eat_display}
@@ -1489,6 +1614,21 @@ export function WorkshopPortal({
                         <option value="Approved">Approved</option>
                         <option value="Cancelled">Cancelled</option>
                       </select>
+                      {(reqItem.status === 'Submitted' || reqItem.status === 'Reviewed') && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleStatusChange(
+                              `/api/workshop/service-requests/${reqItem.id}/status`,
+                              'Approved',
+                              'Service request approved.',
+                            )
+                          }
+                          className="rounded border border-emerald-400/50 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/15 cursor-pointer"
+                        >
+                          Mark Approved
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() =>
@@ -1528,7 +1668,7 @@ export function WorkshopPortal({
                       <p className="font-semibold text-[#F5F3EE]">
                         <span className="font-mono">{appt.preferred_date}</span> ·{' '}
                         {appt.preferred_time} ·{' '}
-                        <span className="text-[#D4AF37]">{appt.status}</span>
+                        <span className={getIntakeStatusClass(appt.status)}>{appt.status}</span>
                       </p>
                     </div>
                     <p className="text-xs text-[#A8A29E]">
@@ -1554,6 +1694,21 @@ export function WorkshopPortal({
                         <option value="Rescheduled">Rescheduled</option>
                         <option value="Cancelled">Cancelled</option>
                       </select>
+                      {(appt.status === 'Pending' || appt.status === 'Rescheduled') && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleStatusChange(
+                              `/api/workshop/appointments/${appt.id}/status`,
+                              'Confirmed',
+                              'Appointment confirmed.',
+                            )
+                          }
+                          className="rounded border border-emerald-400/50 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/15 cursor-pointer"
+                        >
+                          Mark Confirmed
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() =>

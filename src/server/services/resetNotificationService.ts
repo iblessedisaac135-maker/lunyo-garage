@@ -1,4 +1,4 @@
-import net from 'node:net';
+import { isPrivateOrLocalHostname } from '../utils/ipGuard.ts';
 
 export interface PasswordResetNotificationPayload {
   channel: 'email' | 'phone';
@@ -9,31 +9,6 @@ export interface PasswordResetNotificationPayload {
   resetUrl: string;
   requestedAtEatDisplay: string;
   expiresAtEatDisplay: string;
-}
-
-function isPrivateOrLocalHostname(hostname: string): boolean {
-  const lower = hostname.toLowerCase();
-  if (lower === 'localhost' || lower.endsWith('.local')) {
-    return true;
-  }
-  const ipVersion = net.isIP(lower);
-  if (ipVersion === 4) {
-    const parts = lower.split('.').map(Number);
-    if (parts[0] === 10 || parts[0] === 127 || parts[0] === 0) return true;
-    if (parts[0] === 169 && parts[1] === 254) return true;
-    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
-    if (parts[0] === 192 && parts[1] === 168) return true;
-    return false;
-  }
-  if (ipVersion === 6) {
-    return (
-      lower === '::1' ||
-      lower.startsWith('fe80:') ||
-      lower.startsWith('fc') ||
-      lower.startsWith('fd')
-    );
-  }
-  return false;
 }
 
 function getConfiguredPasswordResetWebhook(): URL | null {

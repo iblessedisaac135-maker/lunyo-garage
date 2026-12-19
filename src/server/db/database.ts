@@ -1,8 +1,27 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getConnectionString as getNetlifyDatabaseUrl } from '@netlify/database';
 import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
+
+export interface QueryableDatabasePool {
+  query<T extends QueryResultRow = QueryResultRow>(
+    text: string,
+    values?: unknown[],
+  ): Promise<QueryResult<T>>;
+  connect(): Promise<PoolClient>;
+  end(): Promise<void>;
+  totalCount?: number;
+  idleCount?: number;
+  waitingCount?: number;
+}
+
+interface RequestDbContext {
+  pool: QueryableDatabasePool | null;
+  skipSchemaSync: boolean;
+}
+
+const requestDbStorage = new AsyncLocalStorage<RequestDbContext>();
 
 function resolveCurrentDir(): string {
   try {
@@ -103,16 +122,7 @@ function readNetlifyRuntimeEnv(key: string): string | undefined {
   }
 }
 
-function resolveConnectionString(): string | null {
-  try {
-    const netlifyDbUrl = sanitizeConnectionString(getNetlifyDatabaseUrl());
-    if (netlifyDbUrl) {
-      return netlifyDbUrl;
-    }
-  } catch {
-    // @netlify/database throws MissingDatabaseConnectionError when NETLIFY_DB_URL is not set
-  }
-
+export function resolveDatabaseConnectionString(): string | null {
   for (const key of CANDIDATE_DB_ENV_KEYS) {
     const fromRuntime = sanitizeConnectionString(readNetlifyRuntimeEnv(key));
     if (fromRuntime) {
@@ -126,6 +136,10 @@ function resolveConnectionString(): string | null {
   }
 
   return null;
+}
+
+function resolveConnectionString(): string | null {
+  return resolveDatabaseConnectionString();
 }
 
 function resolveSslOption(connectionString: string): false | { rejectUnauthorized: boolean } {
@@ -263,11 +277,32 @@ function resolveMigrationSqlPaths(): string[] {
   return [];
 }
 
+export function runWithRequestDatabasePool<T>(
+  pool: QueryableDatabasePool | null,
+  fn: () => Promise<T>,
+  options?: { skipSchemaSync?: boolean },
+): Promise<T> {
+  return requestDbStorage.run(
+    {
+      pool,
+      skipSchemaSync: options?.skipSchemaSync ?? true,
+    },
+    fn,
+  );
+}
+
 export function isDatabaseConfigured(): boolean {
+  const ctx = requestDbStorage.getStore();
+  if (ctx?.pool) return true;
   return customTestPool !== null || resolveConnectionString() !== null;
 }
 
-export function getPool(): Pool {
+export function getPool(): QueryableDatabasePool {
+  const ctx = requestDbStorage.getStore();
+  if (ctx?.pool) {
+    return ctx.pool;
+  }
+
   if (customTestPool) {
     return customTestPool;
   }
@@ -395,6 +430,11 @@ async function runSchemaSyncOnce(): Promise<void> {
 }
 
 export async function ensureDatabaseSchema(): Promise<void> {
+  const ctx = requestDbStorage.getStore();
+  if (ctx?.skipSchemaSync) {
+    return;
+  }
+
   if (schemaInitPromise) {
     return schemaInitPromise;
   }
@@ -554,6 +594,18 @@ export function getDatabasePoolDiagnostics(): {
   idleCount: number;
   waitingCount: number;
 } {
+  const ctx = requestDbStorage.getStore();
+  if (ctx) {
+    return {
+      configured: ctx.pool !== null || resolveConnectionString() !== null,
+      schemaInitialized: true,
+      poolActive: ctx.pool !== null,
+      totalCount: ctx.pool?.totalCount ?? 0,
+      idleCount: ctx.pool?.idleCount ?? 0,
+      waitingCount: ctx.pool?.waitingCount ?? 0,
+    };
+  }
+
   return {
     configured: isDatabaseConfigured(),
     schemaInitialized: schemaInitPromise !== null,

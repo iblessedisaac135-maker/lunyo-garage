@@ -75,6 +75,8 @@ export function extractSessionToken(req: Request): string | null {
 }
 
 export function extractClientIp(req: Request): string {
+  const cloudflareIp = req.get('cf-connecting-ip')?.trim();
+  if (cloudflareIp) return cloudflareIp;
   const netlifyIp = req.get('x-nf-client-connection-ip')?.trim();
   if (netlifyIp) return netlifyIp;
   const vercelForwarded = req.get('x-vercel-forwarded-for')?.split(',')[0]?.trim();

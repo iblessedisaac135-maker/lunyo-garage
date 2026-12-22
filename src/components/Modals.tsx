@@ -3,20 +3,34 @@ import { ExternalLink, MapPin, ShieldCheck, X } from 'lucide-react';
 import { GARAGE_INFO, GalleryItem } from '../data/garageData';
 import { SafeImage } from './SafeImage';
 
+function useModalBehavior(isOpen: boolean, onClose: () => void) {
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previousOverflow;
+      previouslyFocused?.focus?.();
+    };
+  }, [isOpen, onClose]);
+}
+
 interface GalleryLightboxProps {
   item: GalleryItem | null;
   onClose: () => void;
 }
 
 export function GalleryLightbox({ item, onClose }: GalleryLightboxProps) {
-  useEffect(() => {
-    if (!item) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [item, onClose]);
+  useModalBehavior(Boolean(item), onClose);
 
   if (!item) return null;
 
@@ -53,6 +67,7 @@ export function GalleryLightbox({ item, onClose }: GalleryLightboxProps) {
             alt={item.title}
             className="h-full w-full object-cover"
             fallbackTitle={item.title}
+            loading="eager"
           />
         </div>
 
@@ -70,14 +85,7 @@ interface MapModalProps {
 }
 
 export function MapModal({ open, onClose }: MapModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  useModalBehavior(open, onClose);
 
   if (!open) return null;
 
@@ -166,14 +174,7 @@ interface PrivacyModalProps {
 }
 
 export function PrivacyModal({ open, onClose }: PrivacyModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  useModalBehavior(open, onClose);
 
   if (!open) return null;
 

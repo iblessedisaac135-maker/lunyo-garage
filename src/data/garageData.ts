@@ -43,22 +43,10 @@ export const SOCIAL_LINKS: SocialLinkItem[] = [
     href: 'https://wa.me/256772418920',
   },
   {
-    id: 'facebook',
-    label: 'Facebook',
-    handle: '@entebbecentralgarage',
-    href: 'https://www.facebook.com/',
-  },
-  {
-    id: 'instagram',
-    label: 'Instagram',
-    handle: '@entebbecentralgarage',
-    href: 'https://www.instagram.com/',
-  },
-  {
     id: 'maps',
     label: 'Google Maps',
     handle: 'Entebbe, Uganda',
-    href: 'https://www.google.com/maps/search/?api=1&query=Lunyo+Entebbe+Uganda',
+    href: 'https://www.google.com/maps/search/?api=1&query=Lunyo+Entebbe+Uganda+Nyerere+Barracks',
   },
 ];
 

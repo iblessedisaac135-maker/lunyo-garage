@@ -20,6 +20,8 @@ export function Hero({ onOpenMapModal }: HeroProps) {
           alt="Entebbe Central Garage automotive service bay in Entebbe with a dark SUV under warm overhead lights"
           className="h-full w-full object-cover object-center"
           fallbackTitle="Entebbe Central Garage Service Bay"
+          loading="eager"
+          fetchPriority="high"
         />
         <div
           aria-hidden="true"

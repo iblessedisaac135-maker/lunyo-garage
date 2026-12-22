@@ -3,26 +3,80 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { Loader2 } from 'lucide-react';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { Footer } from './components/Footer';
 import { GalleryLightbox, MapModal, PrivacyModal } from './components/Modals';
 import { Navbar } from './components/Navbar';
+import { NetworkStatusBanner } from './components/NetworkStatusBanner';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { NavigationProvider, useNavigation } from './context/NavigationContext';
+import { NavigationProvider, PageRoute, useNavigation } from './context/NavigationContext';
 import { GalleryItem } from './data/garageData';
-import { AboutPage } from './pages/AboutPage';
-import { ContactPage } from './pages/ContactPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
-import { GalleryPage } from './pages/GalleryPage';
 import { HomePage } from './pages/HomePage';
-import { LoginPage } from './pages/LoginPage';
-import { RegisterPage } from './pages/RegisterPage';
-import { ResetPasswordPage } from './pages/ResetPasswordPage';
-import { ServicesPage } from './pages/ServicesPage';
-import { VerifyEmailPage } from './pages/VerifyEmailPage';
-import { WorkshopPage } from './pages/WorkshopPage';
+
+const AboutPage = lazy(() =>
+  import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })),
+);
+const ServicesPage = lazy(() =>
+  import('./pages/ServicesPage').then((m) => ({ default: m.ServicesPage })),
+);
+const GalleryPage = lazy(() =>
+  import('./pages/GalleryPage').then((m) => ({ default: m.GalleryPage })),
+);
+const ContactPage = lazy(() =>
+  import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })),
+);
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })),
+);
+const RegisterPage = lazy(() =>
+  import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })),
+);
+const VerifyEmailPage = lazy(() =>
+  import('./pages/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })),
+);
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+);
+const WorkshopPage = lazy(() =>
+  import('./pages/WorkshopPage').then((m) => ({ default: m.WorkshopPage })),
+);
+
+const ROUTE_TITLES: Record<PageRoute, string> = {
+  '/': 'Entebbe Central Garage | Automotive Care in Entebbe, Uganda',
+  '/about': 'About Us | Entebbe Central Garage',
+  '/services': 'Our Services | Entebbe Central Garage',
+  '/gallery': 'Workshop Gallery | Entebbe Central Garage',
+  '/contact': 'Contact & Booking | Entebbe Central Garage',
+  '/login': 'Sign In | Entebbe Central Garage',
+  '/register': 'Create Account | Entebbe Central Garage',
+  '/forgot-password': 'Password Recovery | Entebbe Central Garage',
+  '/reset-password': 'Reset Password | Entebbe Central Garage',
+  '/verify-email': 'Verify Email | Entebbe Central Garage',
+  '/dashboard': 'Customer Portal | Entebbe Central Garage',
+  '/workshop': 'Workshop & Admin Portal | Entebbe Central Garage',
+};
+
+function RouteLoadingFallback({ label = 'Loading page...' }: { label?: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex min-h-[60vh] items-center justify-center gap-2.5 bg-[#09090B] px-4 text-sm text-[#D6D3CD]"
+    >
+      <Loader2 className="h-4 w-4 animate-spin text-[#D4AF37]" aria-hidden="true" />
+      <span>{label}</span>
+    </div>
+  );
+}
 
 function AppContent() {
   const { currentRoute, navigate } = useNavigation();
@@ -31,6 +85,10 @@ function AppContent() {
   const [inspectedItem, setInspectedItem] = useState<GalleryItem | null>(null);
   const [mapModalOpen, setMapModalOpen] = useState(false);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
+
+  useEffect(() => {
+    document.title = ROUTE_TITLES[currentRoute] ?? ROUTE_TITLES['/'];
+  }, [currentRoute]);
 
   const handleSelectService = (serviceTitle: string) => {
     setPreselectedService(serviceTitle);
@@ -65,20 +123,12 @@ function AppContent() {
         return <VerifyEmailPage />;
       case '/dashboard':
         if (sessionRestoring) {
-          return (
-            <div className="flex min-h-[60vh] items-center justify-center bg-[#09090B] px-4 text-sm text-[#D6D3CD]">
-              Verifying your session...
-            </div>
-          );
+          return <RouteLoadingFallback label="Verifying your session..." />;
         }
         return isAuthenticated && isCustomer ? <DashboardPage /> : <LoginPage />;
       case '/workshop':
         if (sessionRestoring) {
-          return (
-            <div className="flex min-h-[60vh] items-center justify-center bg-[#09090B] px-4 text-sm text-[#D6D3CD]">
-              Verifying workshop session...
-            </div>
-          );
+          return <RouteLoadingFallback label="Verifying workshop session..." />;
         }
         return isAuthenticated && isWorkshopStaff ? <WorkshopPage /> : <LoginPage />;
       case '/':
@@ -95,9 +145,17 @@ function AppContent() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#09090B] text-[#F5F3EE]">
-      <Navbar />
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-md focus:bg-[#D4AF37] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#09090B]"
+      >
+        Skip to main content
+      </a>
 
-      <main className="flex-1">
+      <Navbar />
+      <NetworkStatusBanner />
+
+      <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
         <AnimatePresence mode="wait">
           <motion.div
             key={currentRoute}
@@ -106,7 +164,7 @@ function AppContent() {
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
           >
-            {renderPage()}
+            <Suspense fallback={<RouteLoadingFallback />}>{renderPage()}</Suspense>
           </motion.div>
         </AnimatePresence>
       </main>
@@ -125,12 +183,14 @@ function AppContent() {
 
 export default function App() {
   return (
-    <MotionConfig reducedMotion="user">
-      <NavigationProvider>
-        <AuthProvider>
-          <AppContent />
-        </AuthProvider>
-      </NavigationProvider>
-    </MotionConfig>
+    <AppErrorBoundary>
+      <MotionConfig reducedMotion="user">
+        <NavigationProvider>
+          <AuthProvider>
+            <AppContent />
+          </AuthProvider>
+        </NavigationProvider>
+      </MotionConfig>
+    </AppErrorBoundary>
   );
 }

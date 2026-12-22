@@ -4,6 +4,7 @@ import {
   CalendarClock,
   CheckCircle2,
   ClipboardList,
+  Download,
   Eye,
   EyeOff,
   KeyRound,
@@ -184,6 +185,7 @@ export function WorkshopPortal({
   const [inquiries, setInquiries] = useState<WorkshopInquiry[]>([]);
   const [customers, setCustomers] = useState<CustomerDirectoryEntry[]>([]);
   const [auditLogs, setAuditLogs] = useState<AdminAuditLogEntry[]>([]);
+  const [auditSearch, setAuditSearch] = useState('');
 
   // Job card filtering & selection
   const [jobSearch, setJobSearch] = useState('');
@@ -867,7 +869,11 @@ export function WorkshopPortal({
 
   if (loading) {
     return (
-      <div className="rounded-lg border border-white/10 bg-[#121216] p-8 text-center text-sm text-[#D6D3CD]">
+      <div
+        role="status"
+        aria-live="polite"
+        className="rounded-lg border border-white/10 bg-[#121216] p-8 text-center text-sm text-[#D6D3CD]"
+      >
         Loading Entebbe Central Garage workshop workspace...
       </div>
     );
@@ -1004,6 +1010,7 @@ export function WorkshopPortal({
       {actionNotice && (
         <div
           role={actionNotice.type === 'error' ? 'alert' : 'status'}
+          aria-live={actionNotice.type === 'error' ? 'assertive' : 'polite'}
           className={`flex items-start justify-between gap-3 rounded-md border p-4 text-sm ${
             actionNotice.type === 'success'
               ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
@@ -1029,13 +1036,19 @@ export function WorkshopPortal({
       )}
 
       {/* Flat Underline Tab Bar */}
-      <div className="flex items-center gap-6 overflow-x-auto border-b border-white/10 pb-px">
+      <div
+        role="tablist"
+        aria-label="Workshop portal sections"
+        className="flex items-center gap-6 overflow-x-auto border-b border-white/10 pb-px"
+      >
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
+              role="tab"
+              aria-selected={isActive}
               onClick={() => setActiveTab(tab.id)}
               className={`border-b-2 pb-3 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 isActive
@@ -2084,38 +2097,112 @@ export function WorkshopPortal({
       )}
 
       {/* TAB 6: SECURITY AUDIT LOGS (Admin Only) */}
-      {activeTab === 'audit' && isAdmin && (
-        <div className="rounded-lg border border-white/10 bg-[#121216] p-6">
-          <div className="flex items-center gap-2 border-b border-white/10 pb-3">
-            <ShieldCheck className="h-4 w-4 text-[#D4AF37]" aria-hidden="true" />
-            <h3 className="font-display text-lg font-bold text-[#F5F3EE]">
-              System Security &amp; Operations Audit Log
-            </h3>
-          </div>
-          {auditLogs.length === 0 ? (
-            <p className="mt-4 text-sm text-[#A8A29E]">No audit log entries recorded yet.</p>
-          ) : (
-            <ul className="mt-4 max-h-[540px] space-y-2 overflow-y-auto pr-1 text-xs">
-              {auditLogs.map((log) => (
-                <li
-                  key={log.id}
-                  className="rounded border border-white/10 bg-[#09090B] px-3.5 py-2.5"
+      {activeTab === 'audit' && isAdmin && (() => {
+        const needle = auditSearch.trim().toLowerCase();
+        const filteredAuditLogs = needle
+          ? auditLogs.filter(
+              (log) =>
+                log.action.toLowerCase().includes(needle) ||
+                log.details.toLowerCase().includes(needle) ||
+                log.occurred_at_eat_display.toLowerCase().includes(needle),
+            )
+          : auditLogs;
+
+        const escapeCsvCell = (raw: string | number | null): string => {
+          const text = raw === null || raw === undefined ? '' : String(raw);
+          const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+          return `"${safe.replaceAll('"', '""')}"`;
+        };
+
+        const handleExportAuditCsv = () => {
+          const headers = ['ID', 'Occurred (EAT)', 'Action', 'Actor User ID', 'Customer ID', 'Details'];
+          const rows = filteredAuditLogs.map((log) =>
+            [
+              escapeCsvCell(log.id),
+              escapeCsvCell(log.occurred_at_eat_display),
+              escapeCsvCell(log.action),
+              escapeCsvCell(log.actor_user_id),
+              escapeCsvCell(log.target_customer_id),
+              escapeCsvCell(log.details),
+            ].join(','),
+          );
+          const csv = [headers.join(','), ...rows].join('\r\n');
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `ecg-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+        };
+
+        return (
+          <div className="rounded-lg border border-white/10 bg-[#121216] p-6">
+            <div className="flex flex-col justify-between gap-4 border-b border-white/10 pb-4 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-[#D4AF37]" aria-hidden="true" />
+                <h3 className="font-display text-lg font-bold text-[#F5F3EE]">
+                  System Security &amp; Operations Audit Log
+                </h3>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="relative">
+                  <Search
+                    className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#A8A29E]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={auditSearch}
+                    onChange={(e) => setAuditSearch(e.target.value)}
+                    placeholder="Filter action or details..."
+                    aria-label="Filter audit logs"
+                    className="min-h-[38px] w-full rounded-md border border-white/15 bg-[#09090B] py-1.5 pr-3 pl-8 text-xs text-[#F5F3EE] placeholder-[#6B675E] focus:border-[#D4AF37] focus:outline-none sm:w-56"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleExportAuditCsv}
+                  disabled={filteredAuditLogs.length === 0}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#D4AF37]/40 px-3.5 py-1.5 text-xs font-semibold text-[#F5F3EE] transition-colors hover:border-[#D4AF37] hover:text-[#D4AF37] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono font-semibold text-[#D4AF37]">
-                      {log.action}
-                    </span>
-                    <span className="font-mono tabular-nums text-[#A8A29E]">
-                      {log.occurred_at_eat_display}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-[#D6D3CD]">{log.details}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+                  <Download className="h-3.5 w-3.5 text-[#D4AF37]" aria-hidden="true" />
+                  <span>Export CSV ({filteredAuditLogs.length})</span>
+                </button>
+              </div>
+            </div>
+            {filteredAuditLogs.length === 0 ? (
+              <p className="mt-4 text-sm text-[#A8A29E]">
+                {auditLogs.length === 0
+                  ? 'No audit log entries recorded yet.'
+                  : 'No audit log entries match your filter.'}
+              </p>
+            ) : (
+              <ul className="mt-4 max-h-[540px] space-y-2 overflow-y-auto pr-1 text-xs">
+                {filteredAuditLogs.map((log) => (
+                  <li
+                    key={log.id}
+                    className="rounded border border-white/10 bg-[#09090B] px-3.5 py-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono font-semibold text-[#D4AF37]">
+                        {log.action}
+                      </span>
+                      <span className="font-mono tabular-nums text-[#A8A29E]">
+                        {log.occurred_at_eat_display}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[#D6D3CD]">{log.details}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })()}
 
       {/* TAB 7: MY ACCOUNT SECURITY (Change Own Password & Email) */}
       {activeTab === 'account' && (

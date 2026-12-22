@@ -60,6 +60,7 @@ export function Gallery({ onInspectItem }: GalleryProps) {
                 <button
                   key={category}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => setActiveCategory(category)}
                   className={`min-h-[40px] rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D4AF37] ${
                     isSelected

@@ -6,6 +6,8 @@ interface SafeImageProps {
   alt: string;
   className?: string;
   fallbackTitle?: string;
+  loading?: 'lazy' | 'eager';
+  fetchPriority?: 'high' | 'low' | 'auto';
 }
 
 export function SafeImage({
@@ -13,6 +15,8 @@ export function SafeImage({
   alt,
   className = '',
   fallbackTitle = 'Entebbe Central Garage',
+  loading = 'lazy',
+  fetchPriority = 'auto',
 }: SafeImageProps) {
   const [hasError, setHasError] = useState(false);
 
@@ -36,6 +40,9 @@ export function SafeImage({
     <img
       src={src}
       alt={alt}
+      loading={loading}
+      decoding="async"
+      fetchPriority={fetchPriority}
       referrerPolicy="no-referrer"
       onError={() => setHasError(true)}
       className={className}

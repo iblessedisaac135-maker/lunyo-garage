@@ -962,45 +962,37 @@ export function WorkshopPortal({
       <div
         className={`grid grid-cols-2 gap-4 ${isMechanicOnly ? 'lg:grid-cols-4' : 'sm:grid-cols-3 lg:grid-cols-5'}`}
       >
-        <div className="rounded-lg border border-white/10 bg-[#121216] p-4">
-          <p className="text-xs font-semibold tracking-wider text-[#A8A29E] uppercase">
-            Open Job Cards
-          </p>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-amber-300">
+        <div className="rounded-lg border border-white/10 bg-[#121216] p-5">
+          <p className="text-xs font-medium text-[#A8A29E]">Open Job Cards</p>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-300">
             {openJobsCount}
           </p>
         </div>
-        <div className="rounded-lg border border-white/10 bg-[#121216] p-4">
-          <p className="text-xs font-semibold tracking-wider text-[#A8A29E] uppercase">
-            In Progress
-          </p>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-sky-300">
+        <div className="rounded-lg border border-white/10 bg-[#121216] p-5">
+          <p className="text-xs font-medium text-[#A8A29E]">In Progress</p>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-sky-300">
             {inProgressCount}
           </p>
         </div>
-        <div className="rounded-lg border border-white/10 bg-[#121216] p-4">
-          <p className="text-xs font-semibold tracking-wider text-[#A8A29E] uppercase">
-            Completed / Ready
-          </p>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-emerald-300">
+        <div className="rounded-lg border border-white/10 bg-[#121216] p-5">
+          <p className="text-xs font-medium text-[#A8A29E]">Completed / Ready</p>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-emerald-300">
             {completedCount}
           </p>
         </div>
         {!isMechanicOnly && (
-          <div className="rounded-lg border border-white/10 bg-[#121216] p-4">
-            <p className="text-xs font-semibold tracking-wider text-[#A8A29E] uppercase">
-              Pending Intake
-            </p>
-            <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[#F5F3EE]">
+          <div className="rounded-lg border border-white/10 bg-[#121216] p-5">
+            <p className="text-xs font-medium text-[#A8A29E]">Pending Intake</p>
+            <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#F5F3EE]">
               {pendingRequestsCount}
             </p>
           </div>
         )}
-        <div className="rounded-lg border border-white/10 bg-[#121216] p-4">
-          <p className="text-xs font-semibold tracking-wider text-[#A8A29E] uppercase">
+        <div className="rounded-lg border border-white/10 bg-[#121216] p-5">
+          <p className="text-xs font-medium text-[#A8A29E]">
             {isMechanicOnly ? 'Total Assigned' : 'New Inquiries / Customers'}
           </p>
-          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[#F5F3EE]">
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#F5F3EE]">
             {isMechanicOnly
               ? repairJobs.length
               : `${newInquiriesCount} · ${customers.length}`}

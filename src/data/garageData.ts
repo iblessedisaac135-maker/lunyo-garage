@@ -1,10 +1,10 @@
 import aboutUgandanMechanicsImg from '../assets/images/about_ugandan_mechanics_1796807908565.jpg';
-import aboutWorkshopPrecisionImg from '../assets/images/about_workshop_precision_1796115864860.jpg';
-import galleryBrakesWheelImg from '../assets/images/gallery_brakes_wheel_1796115865055.jpg';
+import ugandaToolingBenchImg from '../assets/images/uganda_tooling_bench_1797937676618.jpg';
+import ugandaBrakesSuspensionImg from '../assets/images/uganda_brakes_suspension_1797937676222.jpg';
 import galleryDiagnosticsImg from '../assets/images/gallery_diagnostics_1796115864763.jpg';
-import galleryExteriorFinishImg from '../assets/images/gallery_exterior_finish_1796115865623.jpg';
+import ugandaHandoverFinishImg from '../assets/images/uganda_handover_finish_1797937678146.jpg';
 import galleryUgandaRepairImg from '../assets/images/gallery_uganda_repair_1796807909972.jpg';
-import heroLunyoGarageImg from '../assets/images/hero_lunyo_garage_1796115863519.jpg';
+import ugandaExteriorForecourtImg from '../assets/images/uganda_exterior_forecourt_1797937676094.jpg';
 import heroUgandaGarageImg from '../assets/images/hero_uganda_garage_1796807908487.jpg';
 
 export const HERO_IMAGE = heroUgandaGarageImg;
@@ -242,10 +242,10 @@ export const GALLERY_ITEMS: GalleryItem[] = [
   {
     id: 'brakes-hub-service',
     category: 'Vehicles Being Repaired',
-    title: 'Brake Caliper & Wheel Hub Servicing',
+    title: 'Brake Caliper & Suspension Inspection',
     caption:
-      'Precision inspection of discs, pads, wheel bearings, and suspension joints for safe stopping power.',
-    image: galleryBrakesWheelImg,
+      'Careful inspection of brake rotors, pads, shock absorbers, and wheel hubs for reliable stopping power on Ugandan roads.',
+    image: ugandaBrakesSuspensionImg,
   },
   {
     id: 'mechanical-overhaul',
@@ -260,24 +260,24 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     category: 'Garage Interior',
     title: 'Organized Tooling & Servicing Bench',
     caption:
-      'Structured workshop bays keeping disassembled components clean, labeled, and accounted for.',
-    image: aboutWorkshopPrecisionImg,
+      'Structured workshop bays keeping calibrated tools, multimeters, and disassembled components neatly organized.',
+    image: ugandaToolingBenchImg,
   },
   {
     id: 'exterior-yard',
     category: 'Garage Exterior',
     title: 'Customer Intake & Forecourt Access',
     caption:
-      'Spacious forecourt access near Kambarage / Nyerere Barracks in Entebbe for easy drop-off and collection.',
-    image: heroLunyoGarageImg,
+      'Spacious paved forecourt near Kambarage / Nyerere Barracks in Entebbe for easy drop-off and collection.',
+    image: ugandaExteriorForecourtImg,
   },
   {
     id: 'exterior-finish',
     category: 'Garage Exterior',
     title: 'Post-Service Exterior Handover',
     caption:
-      'Completed vehicles inspected and checked before handover at our Entebbe workshop desk.',
-    image: galleryExteriorFinishImg,
+      'Completed vehicles inspected and prepared for customer handover at our Entebbe workshop bay.',
+    image: ugandaHandoverFinishImg,
   },
   {
     id: 'workshop-cta-slot',

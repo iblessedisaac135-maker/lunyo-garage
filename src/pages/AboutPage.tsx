@@ -52,8 +52,8 @@ export function AboutPage({ onOpenMapModal }: AboutPageProps) {
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl">
             <div className="flex items-center gap-3">
-              <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/70" />
-              <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+              <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/75" />
+              <p className="text-xs font-medium tracking-wide text-[#D4AF37] sm:text-sm">
                 Purpose &amp; Direction
               </p>
             </div>
@@ -68,7 +68,7 @@ export function AboutPage({ onOpenMapModal }: AboutPageProps) {
                 aria-hidden="true"
                 className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-[#D4AF37] via-[#D4AF37]/40 to-transparent"
               />
-              <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+              <p className="text-xs font-medium text-[#D4AF37]">
                 {MISSION_VISION.mission.label}
               </p>
               <h3 className="mt-3 font-display text-2xl font-semibold text-[#F5F3EE]">
@@ -84,7 +84,7 @@ export function AboutPage({ onOpenMapModal }: AboutPageProps) {
                 aria-hidden="true"
                 className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-white/40 via-white/15 to-transparent"
               />
-              <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+              <p className="text-xs font-medium text-[#D4AF37]">
                 {MISSION_VISION.vision.label}
               </p>
               <h3 className="mt-3 font-display text-2xl font-semibold text-[#F5F3EE]">
@@ -104,8 +104,8 @@ export function AboutPage({ onOpenMapModal }: AboutPageProps) {
           <div className="flex flex-col justify-between gap-4 border-b border-white/10 pb-8 sm:flex-row sm:items-end">
             <div>
               <div className="flex items-center gap-3">
-                <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/70" />
-                <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+                <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/75" />
+                <p className="text-xs font-medium tracking-wide text-[#D4AF37] sm:text-sm">
                   How We Work
                 </p>
               </div>

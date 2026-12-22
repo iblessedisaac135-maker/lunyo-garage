@@ -245,14 +245,24 @@ export function Contact({
     }
   };
 
+  const handleClearSavedDrafts = () => {
+    setSavedInquiries([]);
+    setShowHistory(false);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage removal errors
+    }
+  };
+
   return (
     <section id="contact" className="border-t border-white/10 bg-[#09090B] py-20 lg:py-28">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="max-w-2xl">
           <div className="flex items-center gap-3">
-            <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/70" />
-            <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+            <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/75" />
+            <p className="text-xs font-medium tracking-wide text-[#D4AF37] sm:text-sm">
               Contact Us
             </p>
           </div>
@@ -263,8 +273,8 @@ export function Contact({
             Reach Entebbe Central Garage or Request a Service Slot
           </h2>
           <p className="mt-4 text-base leading-relaxed text-[#A8A29E]">
-            Call or message our workshop desk directly, view our location in Entebbe, or prepare a
-            structured service inquiry below.
+            Call or message our workshop desk directly, view our location in Entebbe, or submit a
+            service inquiry below.
           </p>
         </div>
 
@@ -275,9 +285,7 @@ export function Contact({
               <MapPin className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
-                Workshop Location
-              </p>
+              <p className="text-xs font-medium text-[#D4AF37]">Workshop Location</p>
               <p className="mt-1 text-base font-semibold text-[#F5F3EE]">
                 {GARAGE_INFO.verifiedLocation}
               </p>
@@ -466,9 +474,18 @@ export function Contact({
 
             {showHistory && savedInquiries.length > 0 && (
               <div className="mt-5 space-y-3 rounded-md border border-[#D4AF37]/25 bg-[#09090B] p-4">
-                <p className="text-xs font-medium text-[#D4AF37]">
-                  Recent Inquiries Saved on This Device
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-[#D4AF37]">
+                    Recent Inquiries Saved on This Device
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleClearSavedDrafts}
+                    className="text-xs font-medium text-[#A8A29E] underline underline-offset-4 transition-colors hover:text-rose-300 cursor-pointer"
+                  >
+                    Clear saved drafts
+                  </button>
+                </div>
                 <div className="max-h-56 space-y-2.5 overflow-y-auto pr-1">
                   {savedInquiries.map((item) => (
                     <div

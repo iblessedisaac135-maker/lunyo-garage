@@ -9,7 +9,11 @@ function isHttpsRequest(req: Request): boolean {
   if (forwardedProto && forwardedProto.toLowerCase().includes('https')) {
     return true;
   }
-  return process.env.NODE_ENV === 'production' || Boolean(process.env.NETLIFY);
+  return (
+    process.env.NODE_ENV === 'production' ||
+    Boolean(process.env.NETLIFY) ||
+    Boolean(process.env.VERCEL)
+  );
 }
 
 export function setSessionCookie(req: Request, res: Response, rawToken: string, ttlMs: number): void {

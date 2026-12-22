@@ -13,8 +13,8 @@ export function Services({ onSelectService }: ServicesProps) {
         <div className="flex flex-col justify-between gap-6 border-b border-white/10 pb-10 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
             <div className="flex items-center gap-3">
-              <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/70" />
-              <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+              <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/75" />
+              <p className="text-xs font-medium tracking-wide text-[#D4AF37] sm:text-sm">
                 Our Services
               </p>
             </div>

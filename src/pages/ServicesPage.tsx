@@ -23,9 +23,7 @@ export function ServicesPage({ onSelectService }: ServicesPageProps) {
       <section className="border-t border-white/10 bg-[#101014] py-16">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 sm:px-6 lg:flex-row lg:items-center lg:px-8">
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
-              Before Your Visit
-            </p>
+            <p className="text-xs font-medium text-[#D4AF37]">Before Your Visit</p>
             <h2 className="mt-2 font-display text-2xl font-bold text-[#F5F3EE]">
               Not Sure Which Service Your Vehicle Needs?
             </h2>

@@ -22,30 +22,30 @@ export function Footer({ onOpenMapModal, onOpenPrivacyModal }: FooterProps) {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="border-t border-[#D4AF37]/20 bg-[#050507] py-14">
+    <footer className="border-t border-[#D4AF37]/20 bg-[#060608] py-16">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
+        <div className="grid grid-cols-1 gap-12 md:grid-cols-12">
           {/* Brand & Social */}
           <div className="md:col-span-4">
             <PageLink
               to="/"
               className="font-display text-lg font-bold tracking-wide text-[#F5F3EE]"
             >
-              ENTEBBE <span className="text-[#D4AF37]">CENTRAL GARAGE</span>
+              Entebbe <span className="text-[#D4AF37]">Central Garage</span>
             </PageLink>
-            <p className="mt-3 max-w-sm text-sm leading-relaxed text-[#A8A29E]">
+            <p className="mt-4 max-w-sm text-sm leading-relaxed text-[#A8A29E]">
               {GARAGE_INFO.verifiedLocation}. Automotive diagnostics, servicing, mechanical
               repairs, and bodywork.
             </p>
 
-            <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#D6D3CD]">
+            <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#D6D3CD]">
               {SOCIAL_LINKS.map((social) => (
                 <a
                   key={social.id}
                   href={social.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 transition-colors hover:text-[#D4AF37]"
+                  className="inline-flex items-center gap-1 transition-colors duration-150 hover:text-[#D4AF37]"
                 >
                   <span>{social.label}</span>
                   <ExternalLink className="h-3 w-3 text-[#D4AF37]/70" aria-hidden="true" />
@@ -56,10 +56,8 @@ export function Footer({ onOpenMapModal, onOpenPrivacyModal }: FooterProps) {
 
           {/* Pages */}
           <div className="md:col-span-3">
-            <h4 className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
-              Pages
-            </h4>
-            <ul className="mt-4 space-y-2.5 text-sm text-[#D6D3CD]">
+            <h4 className="text-sm font-semibold text-[#F5F3EE]">Quick Links</h4>
+            <ul className="mt-4 space-y-2.5 text-sm text-[#A8A29E]">
               {FOOTER_LINKS.map((link) => {
                 const isActive = currentRoute === link.to;
                 return (
@@ -67,8 +65,8 @@ export function Footer({ onOpenMapModal, onOpenPrivacyModal }: FooterProps) {
                     <PageLink
                       to={link.to}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`transition-colors hover:text-[#D4AF37] ${
-                        isActive ? 'font-semibold text-[#D4AF37]' : ''
+                      className={`transition-colors duration-150 hover:text-[#D4AF37] ${
+                        isActive ? 'font-medium text-[#D4AF37]' : ''
                       }`}
                     >
                       {link.label}
@@ -81,15 +79,13 @@ export function Footer({ onOpenMapModal, onOpenPrivacyModal }: FooterProps) {
 
           {/* Official Contact Information */}
           <div className="md:col-span-5">
-            <h4 className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
-              Contact Information
-            </h4>
-            <ul className="mt-4 space-y-3 text-sm text-[#D6D3CD]">
+            <h4 className="text-sm font-semibold text-[#F5F3EE]">Workshop Desk</h4>
+            <ul className="mt-4 space-y-3.5 text-sm text-[#D6D3CD]">
               <li className="flex items-start gap-2.5">
                 <Phone className="mt-0.5 h-4 w-4 shrink-0 text-[#D4AF37]" aria-hidden="true" />
                 <a
                   href={GARAGE_INFO.phoneHref}
-                  className="font-mono tabular-nums transition-colors hover:text-[#D4AF37]"
+                  className="font-mono tabular-nums transition-colors duration-150 hover:text-[#D4AF37]"
                 >
                   {GARAGE_INFO.phoneDisplay}
                 </a>
@@ -103,7 +99,7 @@ export function Footer({ onOpenMapModal, onOpenPrivacyModal }: FooterProps) {
                   href={GARAGE_INFO.whatsappHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-mono tabular-nums transition-colors hover:text-[#D4AF37]"
+                  className="font-mono tabular-nums transition-colors duration-150 hover:text-[#D4AF37]"
                 >
                   WhatsApp: {GARAGE_INFO.whatsappDisplay}
                 </a>
@@ -112,14 +108,14 @@ export function Footer({ onOpenMapModal, onOpenPrivacyModal }: FooterProps) {
                 <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#D4AF37]" aria-hidden="true" />
                 <a
                   href={GARAGE_INFO.emailHref}
-                  className="break-all transition-colors hover:text-[#D4AF37]"
+                  className="break-all transition-colors duration-150 hover:text-[#D4AF37]"
                 >
                   {GARAGE_INFO.emailDisplay}
                 </a>
               </li>
               <li className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#D4AF37]" aria-hidden="true" />
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <p>{GARAGE_INFO.verifiedLocation}</p>
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
                     <a
@@ -134,14 +130,14 @@ export function Footer({ onOpenMapModal, onOpenPrivacyModal }: FooterProps) {
                     <button
                       type="button"
                       onClick={onOpenMapModal}
-                      className="text-[#A8A29E] transition-colors hover:text-[#D4AF37] cursor-pointer"
+                      className="text-[#A8A29E] transition-colors duration-150 hover:text-[#D4AF37] cursor-pointer"
                     >
                       Directions Info
                     </button>
                     <button
                       type="button"
                       onClick={onOpenPrivacyModal}
-                      className="text-[#A8A29E] transition-colors hover:text-[#D4AF37] cursor-pointer"
+                      className="text-[#A8A29E] transition-colors duration-150 hover:text-[#D4AF37] cursor-pointer"
                     >
                       Privacy Notice
                     </button>
@@ -152,12 +148,12 @@ export function Footer({ onOpenMapModal, onOpenPrivacyModal }: FooterProps) {
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-white/10 pt-6 text-xs text-[#A8A29E] sm:flex-row sm:items-center">
+        <div className="mt-14 flex flex-col items-start justify-between gap-4 border-t border-white/10 pt-6 text-xs text-[#A8A29E] sm:flex-row sm:items-center">
           <p>
             &copy; {year} {GARAGE_INFO.businessName}. All rights reserved.
           </p>
           <p>
-            {GARAGE_INFO.verifiedLocation} · {GARAGE_INFO.timezoneLabel}
+            {GARAGE_INFO.shortLocation} · {GARAGE_INFO.openingHours}
           </p>
         </div>
       </div>

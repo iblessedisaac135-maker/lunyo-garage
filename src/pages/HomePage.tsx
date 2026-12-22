@@ -56,9 +56,9 @@ export function HomePage({
 
             <div className="flex flex-col justify-center lg:col-span-7">
               <div className="flex items-center gap-3">
-                <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/70" />
-                <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
-                  Why Choose Entebbe Central Garage
+                <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/75" />
+                <p className="text-xs font-medium tracking-wide text-[#D4AF37] sm:text-sm">
+                  Why Entebbe Central Garage
                 </p>
               </div>
               <h2
@@ -74,19 +74,14 @@ export function HomePage({
               </p>
 
               {/* 4-Pillar Why Choose Us Grid */}
-              <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="mt-8 grid grid-cols-1 gap-x-8 gap-y-6 border-t border-white/10 pt-7 sm:grid-cols-2">
                 {WHY_CHOOSE_US.map((pillar) => (
-                  <div
-                    key={pillar.index}
-                    className="rounded-lg border border-white/10 bg-[#0B0B0E] p-5 transition-colors duration-200 hover:border-[#D4AF37]/45"
-                  >
+                  <div key={pillar.index} className="space-y-1">
                     <span className="font-mono text-xs font-medium tabular-nums text-[#D4AF37]">
                       {pillar.index}
                     </span>
-                    <h3 className="mt-2 text-sm font-semibold text-[#F5F3EE]">{pillar.title}</h3>
-                    <p className="mt-1.5 text-xs leading-relaxed text-[#A8A29E]">
-                      {pillar.description}
-                    </p>
+                    <h3 className="text-sm font-semibold text-[#F5F3EE]">{pillar.title}</h3>
+                    <p className="text-xs leading-relaxed text-[#A8A29E]">{pillar.description}</p>
                   </div>
                 ))}
               </div>
@@ -120,8 +115,8 @@ export function HomePage({
           <div className="flex flex-col justify-between gap-4 border-b border-white/10 pb-8 sm:flex-row sm:items-end">
             <div>
               <div className="flex items-center gap-3">
-                <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/70" />
-                <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+                <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/75" />
+                <p className="text-xs font-medium tracking-wide text-[#D4AF37] sm:text-sm">
                   Our Services
                 </p>
               </div>
@@ -194,8 +189,8 @@ export function HomePage({
           <div className="flex flex-col justify-between gap-4 border-b border-white/10 pb-8 sm:flex-row sm:items-end">
             <div>
               <div className="flex items-center gap-3">
-                <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/70" />
-                <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+                <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/75" />
+                <p className="text-xs font-medium tracking-wide text-[#D4AF37] sm:text-sm">
                   Workshop Gallery
                 </p>
               </div>
@@ -246,8 +241,8 @@ export function HomePage({
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-8 px-4 sm:px-6 lg:flex-row lg:items-center lg:px-8">
           <div className="max-w-2xl">
             <div className="flex items-center gap-3">
-              <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/70" />
-              <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
+              <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/75" />
+              <p className="text-xs font-medium tracking-wide text-[#D4AF37] sm:text-sm">
                 Book an Inspection
               </p>
             </div>

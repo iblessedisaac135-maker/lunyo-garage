@@ -61,43 +61,41 @@ export function About({ onOpenMapModal }: AboutProps) {
 
           {/* Right Corporate Introduction */}
           <div className="flex flex-col justify-center lg:col-span-7">
-            <div className="flex items-center gap-3">
-              <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/70" />
-              <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
-                Who We Are
+              <div className="flex items-center gap-3">
+                <span aria-hidden="true" className="h-px w-8 bg-[#D4AF37]/75" />
+                <p className="text-xs font-medium tracking-wide text-[#D4AF37] sm:text-sm">
+                  Who We Are
+                </p>
+              </div>
+              <h2
+                className="mt-3 font-display text-3xl font-bold tracking-tight text-[#F5F3EE] sm:text-4xl"
+                style={{ textWrap: 'balance' }}
+              >
+                Honest Mechanical Work Built Around Transparency
+              </h2>
+
+              <p className="mt-5 text-base leading-relaxed text-[#D6D3CD]">
+                At Entebbe Central Garage, we know how essential a dependable vehicle is for daily
+                life and travel between Entebbe and Kampala. Our team prioritizes careful fault
+                diagnosis, practical servicing, and straightforward communication with every
+                motorist.
               </p>
-            </div>
-            <h2
-              className="mt-3 font-display text-3xl font-bold tracking-tight text-[#F5F3EE] sm:text-4xl"
-              style={{ textWrap: 'balance' }}
-            >
-              Honest Mechanical Work Built Around Transparency
-            </h2>
+              <p className="mt-3 text-sm leading-relaxed text-[#A8A29E]">
+                Rather than rushing repairs, we inspect your vehicle, clarify what needs immediate
+                attention versus routine monitoring, and confirm scope directly with you.
+              </p>
 
-            <p className="mt-5 text-base leading-relaxed text-[#D6D3CD]">
-              At Entebbe Central Garage, we know how essential a dependable vehicle is for daily life and
-              travel between Entebbe and Kampala. Our team prioritizes careful fault diagnosis,
-              practical servicing, and straightforward communication with every motorist.
-            </p>
-            <p className="mt-3 text-sm leading-relaxed text-[#A8A29E]">
-              Rather than rushing repairs, we inspect your vehicle, clarify what needs immediate
-              attention versus routine monitoring, and confirm scope directly with you.
-            </p>
-
-            <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {COMMITMENTS.map((item) => (
-                <div
-                  key={item.title}
-                  className="rounded-lg border border-white/10 bg-[#0B0B0E] p-4 transition-colors duration-200 hover:border-[#D4AF37]/45"
-                >
-                  <span className="font-mono text-xs font-medium tabular-nums text-[#D4AF37]">
-                    {item.index}
-                  </span>
-                  <h3 className="mt-1.5 text-sm font-semibold text-[#F5F3EE]">{item.title}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-[#A8A29E]">{item.detail}</p>
-                </div>
-              ))}
-            </div>
+              <div className="mt-8 grid grid-cols-1 gap-x-8 gap-y-6 border-t border-white/10 pt-7 sm:grid-cols-2">
+                {COMMITMENTS.map((item) => (
+                  <div key={item.title} className="space-y-1">
+                    <span className="font-mono text-xs font-medium tabular-nums text-[#D4AF37]">
+                      {item.index}
+                    </span>
+                    <h3 className="text-sm font-semibold text-[#F5F3EE]">{item.title}</h3>
+                    <p className="text-xs leading-relaxed text-[#A8A29E]">{item.detail}</p>
+                  </div>
+                ))}
+              </div>
 
             <div className="mt-8 flex flex-wrap items-center gap-4">
               <PageLink

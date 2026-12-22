@@ -51,7 +51,7 @@ export function Navbar() {
           to="/"
           className="font-display text-base font-bold tracking-wide text-[#F5F3EE] whitespace-nowrap shrink-0 sm:text-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37]"
         >
-          ENTEBBE <span className="text-[#D4AF37]">CENTRAL GARAGE</span>
+          Entebbe <span className="text-[#D4AF37]">Central Garage</span>
         </PageLink>
 
         {/* Zone 2: 5 concise single-line text nav links */}
@@ -63,14 +63,14 @@ export function Navbar() {
                 key={link.to}
                 to={link.to}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative py-1 text-sm font-medium whitespace-nowrap shrink-0 transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37] ${
+                className={`relative py-1 text-sm font-medium whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37] ${
                   isActive ? 'text-[#D4AF37]' : 'text-[#D6D3CD] hover:text-[#F5F3EE]'
                 }`}
               >
                 {link.label}
                 <span
                   aria-hidden="true"
-                  className={`absolute right-0 bottom-0 left-0 h-0.5 bg-[#D4AF37] transition-transform duration-200 origin-left ${
+                  className={`absolute right-0 bottom-0 left-0 h-0.5 bg-[#D4AF37] transition-transform duration-150 origin-left ${
                     isActive ? 'scale-x-100' : 'scale-x-0'
                   }`}
                 />
@@ -79,21 +79,21 @@ export function Navbar() {
           })}
         </nav>
 
-        {/* Zone 3: Auth Actions */}
+        {/* Zone 3: Account Action */}
         <div className="flex items-center gap-3 shrink-0">
           {isAuthenticated ? (
             <>
               <PageLink
                 to={accountDestination}
                 aria-current={currentRoute === accountDestination ? 'page' : undefined}
-                className="hidden rounded-md bg-[#D4AF37] px-4 py-2 text-xs font-semibold tracking-wide text-[#09090B] whitespace-nowrap shrink-0 transition-colors duration-200 hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] sm:inline-flex"
+                className="hidden rounded-md bg-[#D4AF37] px-4 py-2 text-xs font-semibold tracking-wide text-[#09090B] whitespace-nowrap shrink-0 transition-colors duration-150 hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] sm:inline-flex"
               >
                 {accountDesktopLabel}
               </PageLink>
               <button
                 type="button"
                 onClick={() => void signOut()}
-                className="hidden items-center gap-1.5 rounded-md border border-[#D4AF37]/40 px-3.5 py-2 text-xs font-semibold tracking-wide text-[#F5F3EE] whitespace-nowrap shrink-0 transition-colors duration-200 hover:border-[#D4AF37] hover:text-[#D4AF37] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] sm:inline-flex cursor-pointer"
+                className="hidden items-center gap-1.5 rounded-md border border-[#D4AF37]/40 px-3.5 py-2 text-xs font-semibold tracking-wide text-[#F5F3EE] whitespace-nowrap shrink-0 transition-colors duration-150 hover:border-[#D4AF37] hover:text-[#D4AF37] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] sm:inline-flex cursor-pointer"
               >
                 <LogOut className="h-3.5 w-3.5 text-[#D4AF37]" aria-hidden="true" />
                 <span>Sign Out</span>
@@ -104,7 +104,7 @@ export function Navbar() {
               <PageLink
                 to="/login"
                 aria-current={currentRoute === '/login' ? 'page' : undefined}
-                className={`hidden px-2 py-2 text-xs font-semibold tracking-wide whitespace-nowrap shrink-0 transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37] sm:inline-flex ${
+                className={`hidden px-2.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF37] sm:inline-flex ${
                   currentRoute === '/login'
                     ? 'text-[#D4AF37]'
                     : 'text-[#D6D3CD] hover:text-[#F5F3EE]'
@@ -115,9 +115,9 @@ export function Navbar() {
               <PageLink
                 to="/register"
                 aria-current={currentRoute === '/register' ? 'page' : undefined}
-                className="hidden rounded-md bg-[#D4AF37] px-4 py-2 text-xs font-semibold tracking-wide text-[#09090B] whitespace-nowrap shrink-0 transition-colors duration-200 hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] sm:inline-flex"
+                className="hidden rounded-md bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-[#09090B] whitespace-nowrap shrink-0 transition-colors duration-150 hover:bg-[#E5C158] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] sm:inline-flex"
               >
-                Customer Sign-Up
+                Create Account
               </PageLink>
             </>
           )}

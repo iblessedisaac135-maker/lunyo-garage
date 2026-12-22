@@ -216,14 +216,14 @@ export function PrivacyModal({ open, onClose }: PrivacyModalProps) {
 
         <div className="mt-5 space-y-3 text-sm leading-relaxed text-[#D6D3CD]">
           <p>
-            When you prepare a service inquiry on this website, we collect only the contact
-            details, vehicle information, and service notes you choose to provide so our workshop
-            team can respond to your request.
+            When you submit a service inquiry on this website, we store only the contact details,
+            vehicle information, and service notes you provide in our secure Entebbe Central Garage
+            database so our workshop desk can review and respond to your request.
           </p>
           <p>
-            Inquiries prepared on this public portal are currently stored locally in your browser
-            until you send them via phone, WhatsApp, or email, or until connected to the live
-            garage management system.
+            If your connection is temporarily unavailable, a draft copy is kept on your device so
+            you can send it via phone or WhatsApp, and you can clear saved drafts anytime from the
+            Contact page.
           </p>
           <p className="text-xs text-[#A8A29E]">
             We do not sell or share customer phone numbers, emails, or vehicle details with

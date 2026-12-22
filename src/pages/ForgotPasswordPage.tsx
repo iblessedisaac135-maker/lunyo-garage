@@ -126,8 +126,8 @@ export function ForgotPasswordPage() {
             {/* Left Security Guarantees */}
             <div className="space-y-6 lg:col-span-5">
               <div className="rounded-lg border border-white/10 bg-[#121216] p-6 sm:p-7">
-                <p className="text-xs font-semibold tracking-wider text-[#D4AF37] uppercase">
-                  FR-09 Recovery Protection
+                <p className="text-xs font-medium text-[#D4AF37]">
+                  Account Recovery Protection
                 </p>
                 <h2 className="font-display mt-2 text-2xl font-bold text-[#F5F3EE]">
                   Safe Password Recovery

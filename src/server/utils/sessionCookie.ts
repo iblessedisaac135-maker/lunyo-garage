@@ -75,12 +75,21 @@ export function extractSessionToken(req: Request): string | null {
 }
 
 export function extractClientIp(req: Request): string {
-  const cloudflareIp = req.get('cf-connecting-ip')?.trim();
-  if (cloudflareIp) return cloudflareIp;
-  const netlifyIp = req.get('x-nf-client-connection-ip')?.trim();
-  if (netlifyIp) return netlifyIp;
-  const vercelForwarded = req.get('x-vercel-forwarded-for')?.split(',')[0]?.trim();
-  if (vercelForwarded) return vercelForwarded;
+  if (process.env.VERCEL) {
+    const vercelForwarded = req.get('x-vercel-forwarded-for')?.split(',')[0]?.trim();
+    if (vercelForwarded) return vercelForwarded;
+    const realIp = req.get('x-real-ip')?.trim();
+    if (realIp) return realIp;
+  } else if (process.env.NETLIFY) {
+    const netlifyIp = req.get('x-nf-client-connection-ip')?.trim();
+    if (netlifyIp) return netlifyIp;
+    const realIp = req.get('x-real-ip')?.trim();
+    if (realIp) return realIp;
+  } else if (req.get('cf-ray')) {
+    const cloudflareIp = req.get('cf-connecting-ip')?.trim();
+    if (cloudflareIp) return cloudflareIp;
+  }
+
   const realIp = req.get('x-real-ip')?.trim();
   if (realIp) return realIp;
   const forwarded = req.get('x-forwarded-for')?.split(',')[0]?.trim();

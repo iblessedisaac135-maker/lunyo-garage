@@ -210,7 +210,10 @@ api.post('/inquiries', expressRoute(rateLimitAuth(15, 60_000), createPublicInqui
 
 // Public authentication, registration, admin bootstrap, password reset & email change verification
 api.post('/auth/register', expressRoute(rateLimitAuth(25, 60_000), registerCustomer));
-api.get('/auth/admin-bootstrap/status', expressRoute(getAdminBootstrapStatus));
+api.get(
+  '/auth/admin-bootstrap/status',
+  expressRoute(rateLimitAuth(30, 60_000), getAdminBootstrapStatus),
+);
 api.post(
   '/auth/admin-bootstrap',
   expressRoute(rateLimitAuth(10, 60_000), bootstrapFirstAdmin),
@@ -243,6 +246,7 @@ api.patch(
 api.post(
   '/customers/:customerId/email-change-request',
   expressRoute(
+    rateLimitAuth(10, 15 * 60_000),
     requireAuth,
     enforceCustomerOwnership('customerId'),
     requestCustomerEmailChange,
@@ -428,6 +432,7 @@ api.get(
 api.post(
   '/workshop/account/change-password',
   expressRoute(
+    rateLimitAuth(10, 15 * 60_000),
     requireAuth,
     requireRole('mechanic', 'manager', 'admin', 'super_admin', 'staff'),
     changeOwnWorkshopPassword,
@@ -436,6 +441,7 @@ api.post(
 api.patch(
   '/workshop/account/email',
   expressRoute(
+    rateLimitAuth(10, 15 * 60_000),
     requireAuth,
     requireRole('mechanic', 'manager', 'admin', 'super_admin', 'staff'),
     changeOwnWorkshopEmail,

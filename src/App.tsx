@@ -21,6 +21,7 @@ import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { ServicesPage } from './pages/ServicesPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { WorkshopPage } from './pages/WorkshopPage';
 
 function AppContent() {
@@ -60,6 +61,8 @@ function AppContent() {
         return <ForgotPasswordPage />;
       case '/reset-password':
         return <ResetPasswordPage />;
+      case '/verify-email':
+        return <VerifyEmailPage />;
       case '/dashboard':
         if (sessionRestoring) {
           return (

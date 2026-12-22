@@ -245,9 +245,14 @@ function buildExpressRes(): ExpressLikeResponse {
   return res;
 }
 
-function applyDefaultApiHeaders(res: ExpressLikeResponse): void {
+function applyDefaultApiHeaders(res: ExpressLikeResponse, isHttps: boolean): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  if (isHttps) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('Expires', '0');
@@ -330,7 +335,9 @@ export function expressRoute(...handlers: RequestHandler[]) {
     const parsedUrl = new URL(c.req.url);
     const apiSubPath = extractApiSubPath(parsedUrl.pathname);
     const res = buildExpressRes();
-    applyDefaultApiHeaders(res);
+    const forwardedProto = c.req.header('x-forwarded-proto')?.toLowerCase() || '';
+    const isHttps = parsedUrl.protocol === 'https:' || forwardedProto.includes('https');
+    applyDefaultApiHeaders(res, isHttps);
 
     let req: ExpressLikeRequest = buildExpressReq(c, {}, apiSubPath);
 

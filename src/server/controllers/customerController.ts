@@ -87,7 +87,11 @@ function getConfiguredEmailWebhook(): URL | null {
   if (!rawUrl) return null;
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    const isServerlessHost = Boolean(
+      process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME,
+    );
+    const isLocalDev = process.env.NODE_ENV === 'development' && !isServerlessHost;
+    if (parsed.protocol !== 'https:' && !(isLocalDev && parsed.protocol === 'http:')) {
       return null;
     }
     if (isPrivateOrLocalHostname(parsed.hostname)) {
@@ -754,6 +758,7 @@ export async function requestCustomerEmailChange(
       const appBaseUrl = process.env.APP_URL?.trim() || process.env.URL?.trim() || '';
       const dispatchRes = await fetch(webhookUrl.toString(), {
         method: 'POST',
+        redirect: 'manual',
         signal: AbortSignal.timeout(5_000),
         headers: {
           'Content-Type': 'application/json',

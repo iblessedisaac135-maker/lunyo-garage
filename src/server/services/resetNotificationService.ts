@@ -16,7 +16,11 @@ function getConfiguredPasswordResetWebhook(): URL | null {
   if (!rawUrl) return null;
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    const isServerlessHost = Boolean(
+      process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME,
+    );
+    const isLocalDev = process.env.NODE_ENV === 'development' && !isServerlessHost;
+    if (parsed.protocol !== 'https:' && !(isLocalDev && parsed.protocol === 'http:')) {
       return null;
     }
     if (isPrivateOrLocalHostname(parsed.hostname)) {
@@ -42,6 +46,7 @@ export async function dispatchPasswordResetNotification(
     const apiKey = process.env.PASSWORD_RESET_API_KEY?.trim();
     const response = await fetch(webhookUrl.toString(), {
       method: 'POST',
+      redirect: 'manual',
       signal: AbortSignal.timeout(5_000),
       headers: {
         'Content-Type': 'application/json',
@@ -66,7 +71,19 @@ export async function dispatchPasswordResetNotification(
     return;
   }
 
-  // Development / Local Terminal Verification Fallback (never exposed in HTTP responses)
+  // Local development console fallback only — never print reset codes/links in production or serverless logs
+  const isServerlessHost = Boolean(
+    process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME,
+  );
+  const isLocalDev = process.env.NODE_ENV === 'development' && !isServerlessHost;
+
+  if (!isLocalDev) {
+    console.warn(
+      'Password reset webhook is not configured; reset notification could not be dispatched externally.',
+    );
+    return;
+  }
+
   const border = '====================================================================';
   console.log(`\n${border}`);
   console.log('ENTEBBE CENTRAL GARAGE MANAGEMENT SYSTEM (ECGMS) — PASSWORD RESET INSTRUCTIONS');

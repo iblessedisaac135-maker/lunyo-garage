@@ -276,7 +276,8 @@ export function CustomerPortal({
   };
 
   const handleRemoveVehicle = async (vehicleId: number) => {
-    const result = await apiFetchJson(`/api/vehicles/${vehicleId}`, {
+    setVehicleError(null);
+    const result = await apiFetchJson<{ error?: string }>(`/api/vehicles/${vehicleId}`, {
       method: 'DELETE',
       retryOnDbWakeup: true,
       timeoutMs: 24_000,
@@ -284,7 +285,17 @@ export function CustomerPortal({
     });
     if (result.ok) {
       await loadPortal();
+      return;
     }
+    if (result.status === 401) {
+      if (onSessionExpired) {
+        onSessionExpired();
+      } else {
+        await onSignedOut();
+      }
+      return;
+    }
+    setVehicleError(result.errorMessage || 'Could not remove this vehicle. Please try again.');
   };
 
   const handleCreateServiceRequest = async (e: FormEvent) => {
@@ -332,7 +343,8 @@ export function CustomerPortal({
   };
 
   const handleRemoveServiceRequest = async (requestId: number) => {
-    const result = await apiFetchJson(`/api/service-requests/${requestId}`, {
+    setSrError(null);
+    const result = await apiFetchJson<{ error?: string }>(`/api/service-requests/${requestId}`, {
       method: 'DELETE',
       retryOnDbWakeup: true,
       timeoutMs: 24_000,
@@ -340,7 +352,17 @@ export function CustomerPortal({
     });
     if (result.ok) {
       await loadPortal();
+      return;
     }
+    if (result.status === 401) {
+      if (onSessionExpired) {
+        onSessionExpired();
+      } else {
+        await onSignedOut();
+      }
+      return;
+    }
+    setSrError(result.errorMessage || 'Could not cancel this service request. Please try again.');
   };
 
   const handleCreateAppointment = async (e: FormEvent) => {
@@ -391,7 +413,8 @@ export function CustomerPortal({
   };
 
   const handleRemoveAppointment = async (appointmentId: number) => {
-    const result = await apiFetchJson(`/api/appointments/${appointmentId}`, {
+    setApError(null);
+    const result = await apiFetchJson<{ error?: string }>(`/api/appointments/${appointmentId}`, {
       method: 'DELETE',
       retryOnDbWakeup: true,
       timeoutMs: 24_000,
@@ -399,7 +422,17 @@ export function CustomerPortal({
     });
     if (result.ok) {
       await loadPortal();
+      return;
     }
+    if (result.status === 401) {
+      if (onSessionExpired) {
+        onSessionExpired();
+      } else {
+        await onSignedOut();
+      }
+      return;
+    }
+    setApError(result.errorMessage || 'Could not cancel this appointment. Please try again.');
   };
 
   const handleVerifyPrivacyGuard = async () => {

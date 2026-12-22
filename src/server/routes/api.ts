@@ -164,7 +164,11 @@ export function createApiRouter() {
 
   // Public registration, login, password reset & token-based email change confirmation endpoints
   router.post('/auth/register', rateLimitAuth(25, 60_000), asyncHandler(registerCustomer));
-  router.get('/auth/admin-bootstrap/status', asyncHandler(getAdminBootstrapStatus));
+  router.get(
+    '/auth/admin-bootstrap/status',
+    rateLimitAuth(30, 60_000),
+    asyncHandler(getAdminBootstrapStatus),
+  );
   router.post(
     '/auth/admin-bootstrap',
     rateLimitAuth(10, 60_000),
@@ -211,6 +215,7 @@ export function createApiRouter() {
   );
   router.post(
     '/customers/:customerId/email-change-request',
+    rateLimitAuth(10, 15 * 60_000),
     asyncHandler(requireAuth),
     asyncHandler(enforceCustomerOwnership('customerId')),
     asyncHandler(requestCustomerEmailChange),
@@ -386,12 +391,14 @@ export function createApiRouter() {
   // Authenticated Workshop & Administrator Own Account Security (Password & Email updates)
   router.post(
     '/workshop/account/change-password',
+    rateLimitAuth(10, 15 * 60_000),
     asyncHandler(requireAuth),
     asyncHandler(requireRole('mechanic', 'manager', 'admin', 'super_admin', 'staff')),
     asyncHandler(changeOwnWorkshopPassword),
   );
   router.patch(
     '/workshop/account/email',
+    rateLimitAuth(10, 15 * 60_000),
     asyncHandler(requireAuth),
     asyncHandler(requireRole('mechanic', 'manager', 'admin', 'super_admin', 'staff')),
     asyncHandler(changeOwnWorkshopEmail),

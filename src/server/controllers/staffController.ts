@@ -1817,7 +1817,7 @@ export async function updateStaffAccount(
         await client.query('DELETE FROM administrators WHERE user_id = $1', [staffUserId]);
       }
 
-      if (nextStatus !== 'active') {
+      if (nextStatus !== 'active' || nextRole !== existing.role) {
         await client.query('DELETE FROM sessions WHERE user_id = $1', [staffUserId]);
       }
 
